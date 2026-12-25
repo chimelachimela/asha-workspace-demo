@@ -1,0 +1,355 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  BarChart3,
+  CheckSquare,
+  FileText,
+  FolderOpen,
+  Headphones,
+  LogOut,
+  Mail,
+  Menu,
+  RotateCcw,
+  Search,
+  UserCog,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
+import { resetDemoState } from "@/lib/demo-client-store";
+import type { UserRole } from "@/lib/types";
+import { cn, isFullAccessRole, ROLE_META } from "@/lib/utils";
+import { AshaLogo } from "./AshaLogo";
+import { CommandPalette } from "./CommandPalette";
+import { useRole } from "./RoleContext";
+
+interface NavItem {
+  label: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}
+
+const NAV_MAP: Record<string, NavItem> = {
+  overview: { label: "Overview", href: "/", icon: BarChart3 },
+  tasks: { label: "Tasks", href: "/tasks", icon: CheckSquare },
+  reports: { label: "Reports", href: "/reports", icon: FileText },
+  docs: { label: "Docs", href: "/documents", icon: FolderOpen },
+  finance: { label: "Finance", href: "/finance", icon: Wallet },
+  clients: { label: "Clients", href: "/clients", icon: Users },
+  support: { label: "Support", href: "/support", icon: Headphones },
+  email: { label: "Email", href: "/campaigns", icon: Mail },
+  team: { label: "Team", href: "/team", icon: UserCog },
+};
+
+const ROLE_NAV_ORDER: Record<UserRole, string[]> = {
+  founder: [
+    "overview",
+    "tasks",
+    "reports",
+    "docs",
+    "finance",
+    "clients",
+    "support",
+    "email",
+    "team",
+  ],
+  admin: [
+    "overview",
+    "tasks",
+    "reports",
+    "docs",
+    "finance",
+    "clients",
+    "support",
+    "email",
+    "team",
+  ],
+  ops_lead: [
+    "overview",
+    "tasks",
+    "support",
+    "reports",
+    "docs",
+    "clients",
+    "email",
+    "finance",
+    "team",
+  ],
+  member: ["tasks", "support", "reports", "docs", "team", "overview"],
+};
+
+const VIEW_AS_OPTIONS: { id: "full" | "ops_lead" | "member"; label: string }[] = [
+  { id: "full", label: "Founder/Admin" },
+  { id: "ops_lead", label: "Ops" },
+  { id: "member", label: "Member" },
+];
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { user, role, actualRole, meta, previewRole, setPreviewRole } = useRole();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [justReset, setJustReset] = useState(false);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+      if (e.key === "Escape") {
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, []);
+
+  if (pathname === "/login") {
+    return <>{children}</>;
+  }
+
+  const isPreviewingMember = isFullAccessRole(actualRole) && previewRole === "member";
+  const memberOrder = [
+    "tasks",
+    "support",
+    "reports",
+    "docs",
+    ...(meta.canAccessEmail || isPreviewingMember ? ["email"] : []),
+    ...(meta.canAccessFinance || isPreviewingMember ? ["finance"] : []),
+    "team",
+    "overview",
+  ];
+  const navItems = (role === "member" ? memberOrder : ROLE_NAV_ORDER[role]).map(
+    (k) => NAV_MAP[k]
+  );
+  const currentPageLabel =
+    Object.values(NAV_MAP).find((n) =>
+      n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)
+    )?.label ?? "asha workspace";
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setPreviewRole(null);
+    router.replace("/login");
+    router.refresh();
+  };
+
+  const handleResetDemo = () => {
+    resetDemoState();
+    setJustReset(true);
+    setTimeout(() => setJustReset(false), 1800);
+  };
+
+  const SidebarInner = (
+    <div className="flex h-full flex-col gap-5 px-4 py-6">
+      <div className="flex items-center justify-between px-2">
+        <Link href="/" className="flex items-center gap-2">
+          <AshaLogo
+            className="h-6 w-auto"
+            showWorkspace
+            workspaceClassName="text-[17.25px] pb-[3px]"
+          />
+        </Link>
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(false)}
+          className="rounded-xl p-1.5 text-[var(--muted)] hover:bg-[var(--brand-soft)] md:hidden"
+          aria-label="Close menu"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <nav className="flex-1 space-y-1 overflow-y-auto" aria-label="Main">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active =
+            item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+
+          const previewDeptTag = isPreviewingMember
+            ? item.href === "/campaigns"
+              ? "Only Marketing sees"
+              : item.href === "/finance"
+                ? "Only Finance sees"
+                : null
+            : null;
+
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setDrawerOpen(false)}
+              className={cn(
+                "relative flex min-h-[44px] items-center gap-3.5 rounded-[14px] px-4 text-[14.5px] transition",
+                active
+                  ? "bg-[var(--brand-soft)] font-bold text-[var(--brand)] shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--brand)_25%,transparent)] before:absolute before:-left-4 before:top-2.5 before:bottom-2.5 before:w-1 before:rounded-r before:bg-[var(--brand)]"
+                  : "font-semibold text-[var(--muted)] hover:bg-[var(--paper)] hover:text-[var(--ink)]"
+              )}
+            >
+              <Icon className="h-[19px] w-[19px] shrink-0" strokeWidth={active ? 2.1 : 1.75} />
+              <span>{item.label}</span>
+              {previewDeptTag && (
+                <span className="ml-auto whitespace-nowrap rounded-full border border-[var(--border)] px-1.5 py-0.5 text-[9.5px] font-semibold text-[var(--faint)]">
+                  {previewDeptTag}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+
+      <div className="space-y-2.5 pt-2">
+        <button
+          type="button"
+          onClick={() => setCommandOpen(true)}
+          className="flex w-full items-center justify-between rounded-[14px] border border-[var(--border)] bg-[var(--paper)] px-3.5 py-2.5 text-xs font-semibold text-[var(--muted)] transition hover:text-[var(--ink)]"
+        >
+          <span className="flex items-center gap-2">
+            <Search className="h-3.5 w-3.5" />
+            Jump
+          </span>
+          <kbd className="rounded-md bg-[var(--brand-soft)] px-1.5 py-0.5 text-[10px] font-bold">
+            ⌘K
+          </kbd>
+        </button>
+
+        <div className="rounded-[16px] border border-[var(--border)] bg-[var(--paper)] p-3">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--accent-contrast)]">
+              {(user?.fullName || "A").charAt(0).toUpperCase()}
+            </span>
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="truncate text-sm font-bold text-[var(--ink)]">
+                {user?.fullName || "Adaeze Okafor"}
+              </p>
+              <p className="truncate text-[11px] font-medium text-[var(--faint)]">
+                {previewRole && previewRole !== actualRole
+                  ? `Viewing: ${(ROLE_META[role] ?? ROLE_META.member).label}`
+                  : (ROLE_META[role] ?? ROLE_META.member).label}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Back to demo login"
+              aria-label="Sign out"
+              className="rounded-xl p-1.5 text-[var(--muted)] transition hover:bg-[var(--brand-soft)] hover:text-[var(--danger)]"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+
+          {isFullAccessRole(actualRole) && (
+            <div className="mt-3 border-t border-[var(--border)] pt-2.5">
+              <div className="mb-1.5 flex items-center justify-between px-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--faint)]">
+                  View as
+                </span>
+                {previewRole && previewRole !== actualRole && (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewRole(null)}
+                    className="text-[10px] font-bold text-[#7b17e8] hover:underline"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-[1.6fr_0.85fr_1fr] gap-1">
+                {VIEW_AS_OPTIONS.map((opt) => {
+                  const active = opt.id === "full" ? isFullAccessRole(role) : role === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setPreviewRole(opt.id === "full" ? null : opt.id)
+                      }
+                      className={cn(
+                        "whitespace-nowrap rounded-[9px] py-1 text-[10.5px] font-bold transition",
+                        active
+                          ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
+                          : "text-[var(--muted)] hover:bg-[var(--brand-soft)] hover:text-[var(--ink)]"
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between px-1.5 text-[10.5px] font-medium text-[var(--faint)]">
+          <span>Portfolio Demo · Sample Data</span>
+          <button
+            type="button"
+            onClick={handleResetDemo}
+            className="inline-flex items-center gap-1 font-semibold text-[var(--muted)] transition hover:text-[var(--ink)]"
+            title="Restore default sample data"
+          >
+            <RotateCcw className="h-3 w-3" />
+            {justReset ? "Reset!" : "Reset"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen md:grid md:grid-cols-[256px_minmax(0,1fr)]">
+      <header className="sticky top-0 z-30 grid grid-cols-[44px_1fr_44px] items-center border-b border-[var(--border)] bg-[var(--paper)]/90 px-3 py-3 backdrop-blur-md md:hidden">
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label="Open menu"
+          className="grid h-9 w-9 place-items-center rounded-[10px] border border-[var(--border)] bg-[var(--panel)] text-[var(--ink)]"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+        <p className="text-center text-[15px] font-bold tracking-tight text-[var(--ink)]">
+          {currentPageLabel}
+        </p>
+        <button
+          type="button"
+          onClick={() => setCommandOpen(true)}
+          aria-label="Search workspace"
+          className="grid h-9 w-9 place-items-center justify-self-end rounded-[10px] border border-[var(--border)] bg-[var(--panel)] text-[var(--ink)]"
+        >
+          <Search className="h-4 w-4" />
+        </button>
+      </header>
+
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px] md:hidden"
+          onClick={() => setDrawerOpen(false)}
+        />
+      )}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-50 w-[min(78vw,272px)] border-r border-[var(--border)] bg-[var(--panel)] transition-transform duration-300 ease-[cubic-bezier(0.22,0.61,0.36,1)] md:sticky md:top-0 md:z-auto md:h-screen md:w-auto md:translate-x-0",
+          drawerOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
+        )}
+        aria-label="Menu"
+      >
+        {SidebarInner}
+      </aside>
+
+      <main
+        key={pathname}
+        className="asha-page-fade min-w-0 px-4 py-6 sm:px-6 md:px-10 md:py-10"
+      >
+        <div className="mx-auto max-w-[1040px]">{children}</div>
+      </main>
+
+      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
+    </div>
+  );
+}
