@@ -111,7 +111,7 @@ export default function CampaignsPage() {
     return (
       <div className="space-y-6">
         <div className="h-9 w-40 animate-pulse rounded-full bg-[var(--brand-soft)]" />
-        <div className="asha-card h-64 animate-pulse opacity-60" />
+        <div className="bd-card h-64 animate-pulse opacity-60" />
       </div>
     );
   }
@@ -201,7 +201,7 @@ export default function CampaignsPage() {
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="asha-btn px-4 py-2 text-xs"
+            className="bd-btn px-4 py-2 text-xs"
           >
             <Plus className="h-3.5 w-3.5" /> New Campaign
           </button>
@@ -216,7 +216,7 @@ export default function CampaignsPage() {
           { key: "vip", label: "VIP", color: "var(--ink)" },
           { key: "inactive", label: "Inactive", color: "var(--muted)" },
         ].map((seg) => (
-          <div key={seg.key} className="asha-card px-5 py-4">
+          <div key={seg.key} className="bd-card px-5 py-4">
             <p className="text-xs font-semibold text-[var(--muted)]">{seg.label}</p>
             <p className="mt-1 text-2xl font-extrabold tabular-nums" style={{ color: seg.color }}>
               {segments[seg.key as keyof SegmentCounts]}
@@ -225,7 +225,7 @@ export default function CampaignsPage() {
         ))}
       </div>
 
-      <div className="asha-card overflow-hidden">
+      <div className="bd-card overflow-hidden">
         {campaigns.length === 0 ? (
           <EmptyState
             icon={<Mail className="h-5 w-5" />}
@@ -235,7 +235,7 @@ export default function CampaignsPage() {
               meta.canSendCampaigns && (
                 <button
                   onClick={() => setModalOpen(true)}
-                  className="asha-btn px-4 py-2 text-xs"
+                  className="bd-btn px-4 py-2 text-xs"
                 >
                   Create first draft
                 </button>
@@ -424,14 +424,14 @@ export default function CampaignsPage() {
                           <button
                             type="button"
                             onClick={() => setMode("preview")}
-                            className="asha-btn-ghost px-4 py-2 text-xs"
+                            className="bd-btn-ghost px-4 py-2 text-xs"
                           >
                             Cancel
                           </button>
                           <button
                             type="button"
                             onClick={handleSaveEdit}
-                            className="asha-btn px-5 py-2 text-xs"
+                            className="bd-btn px-5 py-2 text-xs"
                           >
                             <Save className="h-3.5 w-3.5" /> Save changes
                           </button>
@@ -477,7 +477,7 @@ export default function CampaignsPage() {
                           <button
                             type="button"
                             onClick={() => handleStatus("draft")}
-                            className="asha-btn-ghost px-3 py-1.5 text-[11px]"
+                            className="bd-btn-ghost px-3 py-1.5 text-[11px]"
                           >
                             Move to Draft
                           </button>
@@ -486,7 +486,7 @@ export default function CampaignsPage() {
                           <button
                             type="button"
                             onClick={() => handleStatus("scheduled")}
-                            className="asha-btn-ghost px-3 py-1.5 text-[11px]"
+                            className="bd-btn-ghost px-3 py-1.5 text-[11px]"
                           >
                             Schedule
                           </button>
@@ -495,7 +495,7 @@ export default function CampaignsPage() {
                           <button
                             type="button"
                             onClick={() => handleStatus("sent")}
-                            className="asha-btn px-3.5 py-1.5 text-[11px]"
+                            className="bd-btn px-3.5 py-1.5 text-[11px]"
                           >
                             <Send className="h-3 w-3" /> Mark Sent
                           </button>
@@ -559,11 +559,11 @@ export default function CampaignsPage() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+            <button type="submit" className="bd-btn px-5 py-2 text-xs">
               <Send className="h-3.5 w-3.5" /> Save Draft
             </button>
           </div>

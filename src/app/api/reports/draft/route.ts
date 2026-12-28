@@ -43,7 +43,7 @@ function buildDeterministicDraft(params: {
 **Period:** ${params.periodLabel}
 
 ### Executive Summary
-During ${params.periodLabel}, ${params.authorName} completed ${Math.max(wins.length, bullets.length)} tracked workstream item(s) aligned with Asha Studio's product and operational priorities. Progress remains on record for team visibility and handoff.
+During ${params.periodLabel}, ${params.authorName} completed ${Math.max(wins.length, bullets.length)} tracked workstream item(s) aligned with the team's product and operational priorities. Progress remains on record for team visibility and handoff.
 
 ### Key Accomplishments
 ${accomplishmentsList || "- Completed scheduled operational deliverables."}

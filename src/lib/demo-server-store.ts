@@ -11,14 +11,14 @@ import type { IngestKind, SupportTicket, TaskPriority, PaystackTransaction } fro
 import { createId } from "./utils";
 
 const globalForDemo = globalThis as typeof globalThis & {
-  __ashaMultiOrgStore?: MultiOrgStore;
+  __backdeskMultiOrgStore?: MultiOrgStore;
 };
 
 export function getMultiOrgServerStore(): MultiOrgStore {
-  if (!globalForDemo.__ashaMultiOrgStore) {
-    globalForDemo.__ashaMultiOrgStore = createMultiOrgSeed();
+  if (!globalForDemo.__backdeskMultiOrgStore) {
+    globalForDemo.__backdeskMultiOrgStore = createMultiOrgSeed();
   }
-  return globalForDemo.__ashaMultiOrgStore;
+  return globalForDemo.__backdeskMultiOrgStore;
 }
 
 export function getServerOrgs(): OrgWorkspaceData[] {
@@ -40,7 +40,7 @@ export function getDemoServerState(): OrgWorkspaceData {
 }
 
 export function resetDemoServerState(): OrgWorkspaceData {
-  globalForDemo.__ashaMultiOrgStore = createMultiOrgSeed();
+  globalForDemo.__backdeskMultiOrgStore = createMultiOrgSeed();
   return getDemoServerState();
 }
 

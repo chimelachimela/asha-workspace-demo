@@ -28,7 +28,7 @@ export function Modal({
         className="fixed inset-0 bg-black/45 backdrop-blur-sm"
         onClick={onClose}
       />
-      <div className={`asha-card relative z-10 w-full ${maxWidthClass} overflow-hidden bg-[var(--panel)]`}>
+      <div className={`bd-card relative z-10 w-full ${maxWidthClass} overflow-hidden bg-[var(--panel)]`}>
         <div className="flex items-start justify-between border-b border-[var(--border)] px-6 py-4">
           <div>
             <h2 className="text-base font-bold tracking-tight text-[var(--ink)]">{title}</h2>

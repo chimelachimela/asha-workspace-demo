@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ============================================================
-   Asha Workspace — Monochrome Liquid-Glass Theme
+   Backdesk — Monochrome Liquid-Glass Theme
    Light & dark follow system. Only the AI action keeps purple.
    ============================================================ */
 :root {
@@ -102,17 +102,17 @@ body::before {
     radial-gradient(42% 36% at 18% 22%, var(--amb-1), transparent 70%),
     radial-gradient(36% 42% at 82% 72%, var(--amb-2), transparent 70%),
     radial-gradient(30% 30% at 62% 14%, var(--amb-3), transparent 70%);
-  animation: asha-ambient 46s var(--ease-liquid) infinite alternate;
+  animation: bd-ambient 46s var(--ease-liquid) infinite alternate;
   will-change: transform;
 }
 
-@keyframes asha-ambient {
+@keyframes bd-ambient {
   to {
     transform: translate3d(4%, -3%, 0) rotate(6deg) scale(1.06);
   }
 }
 
-@keyframes asha-page-fade {
+@keyframes bd-page-fade {
   from {
     opacity: 0;
     transform: translateY(8px);
@@ -123,11 +123,11 @@ body::before {
   }
 }
 
-.asha-page-fade {
-  animation: asha-page-fade 0.38s var(--ease-liquid);
+.bd-page-fade {
+  animation: bd-page-fade 0.38s var(--ease-liquid);
 }
 
-.asha-card {
+.bd-card {
   background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -139,13 +139,13 @@ body::before {
     var(--glass-lift);
 }
 
-.asha-surface {
+.bd-surface {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
 
-.asha-btn {
+.bd-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -158,15 +158,15 @@ body::before {
   box-shadow: 0 12px 24px -14px rgba(0, 0, 0, 0.45);
 }
 
-.asha-btn:hover:not(:disabled) {
+.bd-btn:hover:not(:disabled) {
   transform: translateY(-1.5px);
 }
 
-.asha-btn:active:not(:disabled) {
+.bd-btn:active:not(:disabled) {
   transform: scale(0.965);
 }
 
-.asha-btn-ghost {
+.bd-btn-ghost {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -179,15 +179,15 @@ body::before {
   transition: transform 0.3s var(--ease-spring), background-color 0.2s ease, border-color 0.2s ease;
 }
 
-.asha-btn-ghost:hover:not(:disabled) {
+.bd-btn-ghost:hover:not(:disabled) {
   background: var(--brand-soft);
 }
 
-.asha-btn-ghost:active:not(:disabled) {
+.bd-btn-ghost:active:not(:disabled) {
   transform: scale(0.965);
 }
 
-.asha-chip {
+.bd-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -196,7 +196,7 @@ body::before {
   transition: transform 0.3s var(--ease-spring), background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
-.asha-chip:active {
+.bd-chip:active {
   transform: scale(0.965);
 }
 

@@ -45,7 +45,7 @@ import {
 } from "@/lib/demo-client-store";
 import type { TechStackPreset, UserRole, WorkspaceCurrency } from "@/lib/types";
 import { cn, isFullAccessRole, ROLE_META } from "@/lib/utils";
-import { AshaLogo } from "./AshaLogo";
+import { BrandLogo } from "./BrandLogo";
 import { CommandPalette } from "./CommandPalette";
 import { Modal } from "./Modal";
 import { useRole } from "./RoleContext";
@@ -366,11 +366,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     if (name.toLowerCase() === "asha") {
       return (
-        <AshaLogo
+        <BrandLogo
+          variant="asha"
           className="h-5 w-auto"
-          showWorkspace
           suffix="backdesk"
-          workspaceClassName="text-[15px]"
+          suffixClassName="text-[15px] text-[var(--muted)]"
         />
       );
     }
@@ -675,7 +675,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main
         key={`${activeOrgId}-${pathname}`}
-        className="asha-page-fade min-w-0 px-4 py-6 sm:px-6 md:px-10 md:py-10"
+        className="bd-page-fade min-w-0 px-4 py-6 sm:px-6 md:px-10 md:py-10"
       >
         <div className="mx-auto max-w-[1040px]">{children}</div>
       </main>
@@ -705,7 +705,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label className="asha-btn-ghost cursor-pointer px-3.5 py-2 text-xs">
+              <label className="bd-btn-ghost cursor-pointer px-3.5 py-2 text-xs">
                 <Upload className="h-3.5 w-3.5" />
                 {settingsForm.logoDataUrl ? "Replace logo" : "Upload logo"}
                 <input
@@ -801,11 +801,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setSettingsOpen(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+            <button type="submit" className="bd-btn px-5 py-2 text-xs">
               Save branding
             </button>
           </div>
@@ -898,14 +898,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               onClick={() => setNewOrgOpen(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={newOrgBusy}
-              className="asha-btn px-5 py-2 text-xs disabled:opacity-60"
+              className="bd-btn px-5 py-2 text-xs disabled:opacity-60"
             >
               {newOrgBusy ? "Creating..." : "Create & Connect"}
             </button>

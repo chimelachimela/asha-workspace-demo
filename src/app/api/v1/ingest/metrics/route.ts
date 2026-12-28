@@ -31,7 +31,16 @@ export async function POST(req: NextRequest) {
   if (auth.source === "d1" && auth.orgId) {
     const db = await getD1();
     if (db) {
-      await applyD1Ingest(db, auth.orgId, "metrics", payload);
+      const result = await applyD1Ingest(db, auth.orgId, "metrics", payload);
+      if (result && "rateLimited" in result) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `Daily free-tier ingest limit (${result.limit} events/day) reached for this organization. Self-host Backdesk on your own Cloudflare account or batch metrics hourly.`,
+          },
+          { status: 429 }
+        );
+      }
       return NextResponse.json({
         ok: true,
         kind: "metrics",

@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
+import { readSessionCookieValue, verifySessionToken } from "@/lib/auth";
 import { getDemoServerState } from "@/lib/demo-server-store";
 import { isFullAccessRole } from "@/lib/utils";
 
 const RESET_CODE_TTL_MINUTES = 30;
 
 export async function POST(req: NextRequest) {
-  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const token = readSessionCookieValue(req.cookies);
   const session = await verifySessionToken(token);
   if (!session || !isFullAccessRole(session.role)) {
     return NextResponse.json(
@@ -33,6 +33,6 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     code,
     expiresInMinutes: RESET_CODE_TTL_MINUTES,
-    email: member?.email || body.email || "member@asha-demo.studio",
+    email: member?.email || body.email || "member@backdesk.app",
   });
 }

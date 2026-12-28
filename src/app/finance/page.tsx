@@ -73,7 +73,7 @@ export default function FinancePage() {
     return (
       <div className="space-y-6">
         <div className="h-9 w-40 animate-pulse rounded-full bg-[var(--brand-soft)]" />
-        <div className="asha-card h-64 animate-pulse opacity-60" />
+        <div className="bd-card h-64 animate-pulse opacity-60" />
       </div>
     );
   }
@@ -140,14 +140,14 @@ export default function FinancePage() {
             <button
               type="button"
               onClick={() => setBudgetModal(true)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Set Budget
             </button>
             <button
               type="button"
               onClick={() => setExpenseModal(true)}
-              className="asha-btn px-4 py-2 text-xs"
+              className="bd-btn px-4 py-2 text-xs"
             >
               <Plus className="h-3.5 w-3.5" />
               Record Expense
@@ -157,19 +157,19 @@ export default function FinancePage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="asha-card p-6">
+        <div className="bd-card p-6">
           <p className="text-xs font-bold text-[var(--muted)]">Revenue (Sample Payments)</p>
           <p className="mt-2 text-3xl font-extrabold text-[var(--ink)] tabular-nums">
             {formatCurrency(data?.grossRevenue || 0, data?.currency || "NGN")}
           </p>
         </div>
-        <div className="asha-card p-6">
+        <div className="bd-card p-6">
           <p className="text-xs font-bold text-[var(--muted)]">Logged Expenses</p>
           <p className="mt-2 text-3xl font-extrabold text-[var(--ink)] tabular-nums">
             {formatCurrency(data?.totalExpenses || 0, "NGN")}
           </p>
         </div>
-        <div className="asha-card p-6">
+        <div className="bd-card p-6">
           <p className="text-xs font-bold text-[var(--muted)]">Net</p>
           <p className="mt-2 text-3xl font-extrabold text-[var(--ink)] tabular-nums">
             {formatCurrency(data?.netMargin || 0, "NGN")}
@@ -177,7 +177,7 @@ export default function FinancePage() {
         </div>
       </div>
 
-      <div className="asha-card overflow-hidden">
+      <div className="bd-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-3.5">
           <div className="flex gap-1.5 rounded-full bg-[var(--panel)] p-1">
             {[
@@ -304,7 +304,7 @@ export default function FinancePage() {
                 meta.canWriteFinance && (
                   <button
                     onClick={() => setExpenseModal(true)}
-                    className="asha-btn px-4 py-2 text-xs"
+                    className="bd-btn px-4 py-2 text-xs"
                   >
                     Record first expense
                   </button>
@@ -354,7 +354,7 @@ export default function FinancePage() {
                 meta.canWriteFinance && (
                   <button
                     onClick={() => setBudgetModal(true)}
-                    className="asha-btn px-4 py-2 text-xs"
+                    className="bd-btn px-4 py-2 text-xs"
                   >
                     Set first budget
                   </button>
@@ -414,11 +414,11 @@ export default function FinancePage() {
             <button
               type="button"
               onClick={() => setExpenseModal(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+            <button type="submit" className="bd-btn px-5 py-2 text-xs">
               Save
             </button>
           </div>
@@ -459,11 +459,11 @@ export default function FinancePage() {
             <button
               type="button"
               onClick={() => setBudgetModal(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+            <button type="submit" className="bd-btn px-5 py-2 text-xs">
               Save
             </button>
           </div>

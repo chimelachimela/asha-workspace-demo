@@ -70,7 +70,7 @@ export default function ClientsPage() {
     return (
       <div className="space-y-6">
         <div className="h-9 w-40 animate-pulse rounded-full bg-[var(--brand-soft)]" />
-        <div className="asha-card h-64 animate-pulse opacity-60" />
+        <div className="bd-card h-64 animate-pulse opacity-60" />
       </div>
     );
   }
@@ -134,7 +134,7 @@ export default function ClientsPage() {
         <button
           type="button"
           onClick={exportCsv}
-          className="asha-btn-ghost px-4 py-2 text-xs"
+          className="bd-btn-ghost px-4 py-2 text-xs"
         >
           <Download className="h-3.5 w-3.5" />
           Export CSV
@@ -146,7 +146,7 @@ export default function ClientsPage() {
           <button
             type="button"
             onClick={() => setSelectedSegs([])}
-            className={`asha-chip px-3.5 py-1.5 text-xs ${
+            className={`bd-chip px-3.5 py-1.5 text-xs ${
               selectedSegs.length === 0
                 ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                 : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)]"
@@ -161,7 +161,7 @@ export default function ClientsPage() {
                 key={s.id}
                 type="button"
                 onClick={() => toggleSeg(s.id)}
-                className={`asha-chip px-3.5 py-1.5 text-xs ${
+                className={`bd-chip px-3.5 py-1.5 text-xs ${
                   on
                     ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                     : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)]"
@@ -184,7 +184,7 @@ export default function ClientsPage() {
         </div>
       </div>
 
-      <div className="asha-card overflow-hidden">
+      <div className="bd-card overflow-hidden">
         {filtered.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -268,14 +268,14 @@ export default function ClientsPage() {
               <div className="flex gap-2">
                 <a
                   href={`mailto:${selected.email}`}
-                  className="asha-btn-ghost flex-1 py-2 text-xs"
+                  className="bd-btn-ghost flex-1 py-2 text-xs"
                 >
                   <Mail className="h-3.5 w-3.5" /> Email
                 </a>
                 {selected.phone && (
                   <a
                     href={`tel:${selected.phone}`}
-                    className="asha-btn-ghost flex-1 py-2 text-xs"
+                    className="bd-btn-ghost flex-1 py-2 text-xs"
                   >
                     <Phone className="h-3.5 w-3.5" /> Call
                   </a>
@@ -311,14 +311,14 @@ export default function ClientsPage() {
               <button
                 type="button"
                 onClick={() => setSelected(null)}
-                className="asha-btn-ghost px-4 py-2 text-xs"
+                className="bd-btn-ghost px-4 py-2 text-xs"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleSave}
-                className="asha-btn px-5 py-2 text-xs"
+                className="bd-btn px-5 py-2 text-xs"
               >
                 Save
               </button>

@@ -790,17 +790,28 @@ export async function findD1OrgBySlug(
   return hydrateOrgRow(row, connectorRows || [], ingestRows || []);
 }
 
+export const MAX_DAILY_INGEST_PER_ORG = 500;
+
 export async function applyD1Ingest(
   db: D1Database,
   orgId: string,
   kind: IngestKind,
   payload: Record<string, unknown>
-): Promise<{ summary: string; data: unknown } | null> {
+): Promise<{ summary: string; data: unknown } | { rateLimited: true; limit: number } | null> {
   const row = await db
     .prepare("SELECT * FROM organizations WHERE id = ?")
     .bind(orgId)
     .first<OrgRow>();
   if (!row) return null;
+
+  const dayStartIso = new Date().toISOString().slice(0, 10) + "T00:00:00.000Z";
+  const countRow = await db
+    .prepare("SELECT COUNT(*) as cnt FROM ingest_events WHERE org_id = ? AND received_at >= ?")
+    .bind(orgId, dayStartIso)
+    .first<{ cnt: number }>();
+  if ((countRow?.cnt ?? 0) >= MAX_DAILY_INGEST_PER_ORG) {
+    return { rateLimited: true, limit: MAX_DAILY_INGEST_PER_ORG };
+  }
 
   let state: OrgWorkspaceData;
   try {

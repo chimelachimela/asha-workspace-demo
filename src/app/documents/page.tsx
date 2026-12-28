@@ -393,7 +393,7 @@ export default function DocumentsPage() {
               setActiveDocId(null);
               setDocMode("preview");
             }}
-            className="asha-btn-ghost px-3.5 py-2 text-xs"
+            className="bd-btn-ghost px-3.5 py-2 text-xs"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             All Docs
@@ -428,7 +428,7 @@ export default function DocumentsPage() {
             <button
               type="button"
               onClick={() => downloadMarkdown(activeDoc)}
-              className="asha-btn-ghost px-3 py-1.5 text-[11px]"
+              className="bd-btn-ghost px-3 py-1.5 text-[11px]"
               title="Download Markdown (.md)"
             >
               <Download className="h-3 w-3" /> .md
@@ -436,7 +436,7 @@ export default function DocumentsPage() {
             <button
               type="button"
               onClick={() => downloadWordDoc(activeDoc)}
-              className="asha-btn-ghost px-3 py-1.5 text-[11px]"
+              className="bd-btn-ghost px-3 py-1.5 text-[11px]"
               title="Download Word document (.doc)"
             >
               <Download className="h-3 w-3" /> .doc
@@ -444,7 +444,7 @@ export default function DocumentsPage() {
             <button
               type="button"
               onClick={() => printPdf(activeDoc)}
-              className="asha-btn-ghost px-3 py-1.5 text-[11px]"
+              className="bd-btn-ghost px-3 py-1.5 text-[11px]"
               title="Print or Save as PDF"
             >
               <Printer className="h-3 w-3" /> PDF
@@ -460,7 +460,7 @@ export default function DocumentsPage() {
           </div>
         </div>
 
-        <div className="asha-card overflow-hidden">
+        <div className="bd-card overflow-hidden">
           <div className="grid h-[calc(100vh-11.5rem)] min-h-[520px] max-h-[820px] grid-cols-1 lg:grid-cols-12">
             {/* Desktop doc switcher rail */}
             <div className="hidden min-h-0 flex-col border-r border-[var(--border)] lg:col-span-3 lg:flex">
@@ -552,14 +552,14 @@ export default function DocumentsPage() {
                     <button
                       type="button"
                       onClick={() => setDocMode("preview")}
-                      className="asha-btn-ghost px-4 py-2 text-xs"
+                      className="bd-btn-ghost px-4 py-2 text-xs"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
                       onClick={handleSaveEdit}
-                      className="asha-btn px-5 py-2 text-xs"
+                      className="bd-btn px-5 py-2 text-xs"
                     >
                       <Save className="h-3.5 w-3.5" /> Save Changes
                     </button>
@@ -615,7 +615,7 @@ export default function DocumentsPage() {
         <button
           type="button"
           onClick={() => setCreateOpen(true)}
-          className="asha-btn px-4 py-2 text-xs"
+          className="bd-btn px-4 py-2 text-xs"
         >
           <FilePlus2 className="h-3.5 w-3.5" /> New Doc
         </button>
@@ -626,7 +626,7 @@ export default function DocumentsPage() {
           <button
             type="button"
             onClick={() => setSelectedFolders([])}
-            className={`asha-chip px-3.5 py-1.5 text-xs ${
+            className={`bd-chip px-3.5 py-1.5 text-xs ${
               selectedFolders.length === 0
                 ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                 : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)]"
@@ -641,7 +641,7 @@ export default function DocumentsPage() {
                 key={f}
                 type="button"
                 onClick={() => toggleFolder(f)}
-                className={`asha-chip px-3.5 py-1.5 text-xs ${
+                className={`bd-chip px-3.5 py-1.5 text-xs ${
                   on
                     ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                     : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)]"
@@ -670,7 +670,7 @@ export default function DocumentsPage() {
             <div
               key={doc.id}
               onClick={() => openDocument(doc)}
-              className="asha-card group cursor-pointer p-5 transition hover:-translate-y-0.5"
+              className="bd-card group cursor-pointer p-5 transition hover:-translate-y-0.5"
             >
               <div className="flex items-start justify-between">
                 <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[var(--panel)] text-[var(--ink)]">
@@ -705,7 +705,7 @@ export default function DocumentsPage() {
           ))}
         </div>
       ) : (
-        <div className="asha-card">
+        <div className="bd-card">
           <EmptyState
             icon={<FileText className="h-5 w-5" />}
             title="No matching docs"
@@ -713,7 +713,7 @@ export default function DocumentsPage() {
             action={
               <button
                 onClick={() => setCreateOpen(true)}
-                className="asha-btn px-4 py-2 text-xs"
+                className="bd-btn px-4 py-2 text-xs"
               >
                 Create from template
               </button>
@@ -738,7 +738,7 @@ export default function DocumentsPage() {
                   key={tpl.id}
                   type="button"
                   onClick={() => applyTemplate(tpl)}
-                  className={`asha-chip px-3 py-1 text-[11px] ${
+                  className={`bd-chip px-3 py-1 text-[11px] ${
                     on
                       ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                       : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)]"
@@ -798,7 +798,7 @@ export default function DocumentsPage() {
                   key={m.id}
                   type="button"
                   onClick={() => toggleShare(m.fullName)}
-                  className={`asha-chip px-3 py-1 text-[11px] ${
+                  className={`bd-chip px-3 py-1 text-[11px] ${
                     form.sharedWith.includes(m.fullName)
                       ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                       : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)]"
@@ -813,11 +813,11 @@ export default function DocumentsPage() {
             <button
               type="button"
               onClick={() => setCreateOpen(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+            <button type="submit" className="bd-btn px-5 py-2 text-xs">
               Save
             </button>
           </div>

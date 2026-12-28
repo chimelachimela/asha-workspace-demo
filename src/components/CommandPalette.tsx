@@ -69,7 +69,7 @@ export function CommandPalette({
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[14vh]">
       <div className="fixed inset-0 bg-black/45 backdrop-blur-sm" onClick={onClose} />
-      <div className="asha-card relative z-10 w-full max-w-md overflow-hidden bg-[var(--panel)]">
+      <div className="bd-card relative z-10 w-full max-w-md overflow-hidden bg-[var(--panel)]">
         <div className="flex items-center gap-3 border-b border-[var(--border)] px-4 py-3.5">
           <Search className="h-4 w-4 text-[var(--muted)]" />
           <input

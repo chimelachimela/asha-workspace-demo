@@ -91,7 +91,7 @@ export default function OverviewPage() {
     return (
       <div className="space-y-6">
         <div className="h-9 w-48 animate-pulse rounded-full bg-[var(--brand-soft)]" />
-        <div className="asha-card h-52 animate-pulse opacity-60" />
+        <div className="bd-card h-52 animate-pulse opacity-60" />
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
             <div key={i} className="h-14 animate-pulse rounded-2xl bg-[var(--brand-soft)]" />
@@ -196,7 +196,7 @@ export default function OverviewPage() {
           <button
             type="button"
             onClick={() => setSelectedKeys([])}
-            className={`asha-chip px-3 py-1.5 text-xs ${
+            className={`bd-chip px-3 py-1.5 text-xs ${
               isAll
                 ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                 : "border border-[var(--border)] bg-[var(--panel)] text-[var(--muted)] hover:text-[var(--ink)]"
@@ -211,7 +211,7 @@ export default function OverviewPage() {
                 key={k}
                 type="button"
                 onClick={() => toggleKey(k)}
-                className={`asha-chip px-3 py-1.5 text-xs ${
+                className={`bd-chip px-3 py-1.5 text-xs ${
                   on
                     ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                     : "border border-[var(--border)] bg-[var(--panel)] text-[var(--muted)] hover:text-[var(--ink)]"
@@ -224,7 +224,7 @@ export default function OverviewPage() {
           <button
             type="button"
             onClick={openSettings}
-            className="asha-btn-ghost ml-1 p-2 text-[var(--muted)] hover:text-[var(--ink)]"
+            className="bd-btn-ghost ml-1 p-2 text-[var(--muted)] hover:text-[var(--ink)]"
             aria-label="Branding and workspace settings"
             title="Branding & Settings (logo, name, tagline, currency)"
           >
@@ -234,7 +234,7 @@ export default function OverviewPage() {
             type="button"
             onClick={() => load(true)}
             disabled={refreshing}
-            className="asha-btn-ghost p-2 text-[var(--ink)]"
+            className="bd-btn-ghost p-2 text-[var(--ink)]"
             aria-label="Refresh metrics"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
@@ -253,7 +253,7 @@ export default function OverviewPage() {
         {visibleKeys.map((k) => {
           const m = metricMap[k];
           return (
-            <div key={k} className="asha-card p-7">
+            <div key={k} className="bd-card p-7">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-[var(--muted)]">{m.label}</span>
                 <StatusBadge label={m.badge} tone="emerald" dot />
@@ -304,7 +304,7 @@ export default function OverviewPage() {
             </p>
           </div>
           {appAnalytics.appPages.length === 0 && (
-            <Link href="/connections" className="asha-btn px-4 py-2 text-xs">
+            <Link href="/connections" className="bd-btn px-4 py-2 text-xs">
               <Plug className="h-3.5 w-3.5" />
               Open Connections & Agent Setup Kit
             </Link>

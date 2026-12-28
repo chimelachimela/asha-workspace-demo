@@ -60,7 +60,7 @@ export function RestrictedState({
   allowedRoles: string;
 }) {
   return (
-    <div className="asha-card mx-auto mt-16 max-w-md p-8 text-center">
+    <div className="bd-card mx-auto mt-16 max-w-md p-8 text-center">
       <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--brand-soft)] text-[var(--ink)]">
         <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1">
           <rect x="3" y="11" width="18" height="11" rx="3" />

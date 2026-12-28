@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
   const now = new Date().toISOString();
   const ticket: SupportTicket = {
     id: createId("tkt"),
-    ticketCode: `ASHA-${101 + state.tickets.length}`,
+    ticketCode: `${state.workspace.slug.slice(0, 4).toUpperCase()}-${101 + state.tickets.length}`,
     customerName,
     customerEmail,
     subject,

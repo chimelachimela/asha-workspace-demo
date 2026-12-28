@@ -163,21 +163,21 @@ export default function SupportPage() {
           <button
             type="button"
             onClick={() => setApiInfoOpen(true)}
-            className="asha-btn-ghost px-4 py-2 text-xs"
+            className="bd-btn-ghost px-4 py-2 text-xs"
           >
             <Code2 className="h-3.5 w-3.5" /> API
           </button>
           <button
             type="button"
             onClick={() => setNewOpen(true)}
-            className="asha-btn px-4 py-2 text-xs"
+            className="bd-btn px-4 py-2 text-xs"
           >
             <Plus className="h-3.5 w-3.5" /> Log Issue
           </button>
         </div>
       </div>
 
-      <div className="asha-card overflow-hidden">
+      <div className="bd-card overflow-hidden">
         {tickets.length === 0 ? (
           <EmptyState
             icon={<Headphones className="h-5 w-5" />}
@@ -186,7 +186,7 @@ export default function SupportPage() {
             action={
               <button
                 onClick={() => setNewOpen(true)}
-                className="asha-btn px-4 py-2 text-xs"
+                className="bd-btn px-4 py-2 text-xs"
               >
                 Log Issue
               </button>
@@ -371,7 +371,7 @@ export default function SupportPage() {
                     <button
                       type="submit"
                       disabled={!reply.trim()}
-                      className="asha-btn px-4 py-2 text-xs disabled:opacity-50"
+                      className="bd-btn px-4 py-2 text-xs disabled:opacity-50"
                     >
                       <Send className="h-3.5 w-3.5" /> Send
                     </button>
@@ -425,11 +425,11 @@ export default function SupportPage() {
             <button
               type="button"
               onClick={() => setNewOpen(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+            <button type="submit" className="bd-btn px-5 py-2 text-xs">
               Create Ticket
             </button>
           </div>

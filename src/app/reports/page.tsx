@@ -204,14 +204,14 @@ export default function ReportsPage() {
         <button
           type="button"
           onClick={() => setComposeOpen(true)}
-          className="asha-btn px-4 py-2 text-xs"
+          className="bd-btn px-4 py-2 text-xs"
         >
           <Plus className="h-3.5 w-3.5" />
           New Report
         </button>
       </div>
 
-      <div className="asha-card overflow-hidden">
+      <div className="bd-card overflow-hidden">
         {reports.length === 0 ? (
           <EmptyState
             icon={<FileText className="h-5 w-5" />}
@@ -221,7 +221,7 @@ export default function ReportsPage() {
               <button
                 type="button"
                 onClick={() => setComposeOpen(true)}
-                className="asha-btn px-4 py-2 text-xs"
+                className="bd-btn px-4 py-2 text-xs"
               >
                 <Plus className="h-3.5 w-3.5" />
                 New Report
@@ -316,7 +316,7 @@ export default function ReportsPage() {
                       <button
                         type="button"
                         onClick={handleCopy}
-                        className="asha-btn-ghost px-3 py-1.5 text-[11px]"
+                        className="bd-btn-ghost px-3 py-1.5 text-[11px]"
                         title="Copy Markdown"
                       >
                         {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -380,7 +380,7 @@ export default function ReportsPage() {
                   type="button"
                   onClick={handlePullFromTasks}
                   disabled={pulling}
-                  className="asha-btn-ghost px-3 py-1.5 text-xs disabled:opacity-50"
+                  className="bd-btn-ghost px-3 py-1.5 text-xs disabled:opacity-50"
                 >
                   <CheckSquare className="h-3.5 w-3.5" />
                   {pulling ? "Pulling..." : "Pull from tasks"}
@@ -389,7 +389,7 @@ export default function ReportsPage() {
                   type="button"
                   onClick={handleDraft}
                   disabled={drafting || !form.keyPoints.trim()}
-                  className="asha-chip bg-[#7b17e8] px-3.5 py-1.5 text-xs text-white disabled:opacity-50"
+                  className="bd-chip bg-[#7b17e8] px-3.5 py-1.5 text-xs text-white disabled:opacity-50"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
                   {drafting ? "Drafting..." : "Draft with AI"}
@@ -423,14 +423,14 @@ export default function ReportsPage() {
             <button
               type="button"
               onClick={() => setComposeOpen(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving || !form.contentMarkdown.trim()}
-              className="asha-btn px-5 py-2 text-xs disabled:opacity-50"
+              className="bd-btn px-5 py-2 text-xs disabled:opacity-50"
             >
               <Save className="h-3.5 w-3.5" />
               {saving ? "Saving..." : "Save Report"}

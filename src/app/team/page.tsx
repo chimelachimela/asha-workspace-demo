@@ -69,7 +69,7 @@ export default function TeamPage() {
     return (
       <div className="space-y-6">
         <div className="h-9 w-40 animate-pulse rounded-full bg-[var(--brand-soft)]" />
-        <div className="asha-card h-64 animate-pulse opacity-60" />
+        <div className="bd-card h-64 animate-pulse opacity-60" />
       </div>
     );
   }
@@ -204,7 +204,7 @@ export default function TeamPage() {
       new Set([m.department, ...(m.secondaryDepartments || [])])
     ).filter((d) => d !== "Executive");
     return (
-      <div key={m.id} className="asha-card space-y-4 p-6">
+      <div key={m.id} className="bd-card space-y-4 p-6">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--accent-contrast)]">
@@ -279,7 +279,7 @@ export default function TeamPage() {
               <button
                 type="button"
                 onClick={() => openEdit(m)}
-                className="asha-btn-ghost px-2.5 py-1 text-[11px]"
+                className="bd-btn-ghost px-2.5 py-1 text-[11px]"
                 title="Edit name, email, or job title"
               >
                 <Pencil className="h-3 w-3" />
@@ -289,7 +289,7 @@ export default function TeamPage() {
                 type="button"
                 disabled={resetBusyId === m.id}
                 onClick={() => handleResetCode(m)}
-                className="asha-btn-ghost px-3 py-1 text-[11px] disabled:opacity-50"
+                className="bd-btn-ghost px-3 py-1 text-[11px] disabled:opacity-50"
                 title="Generate a demo 6-digit reset code"
               >
                 <KeyRound className="h-3 w-3" />
@@ -383,7 +383,7 @@ export default function TeamPage() {
           <button
             type="button"
             onClick={() => setInviteOpen(true)}
-            className="asha-btn px-4 py-2 text-xs"
+            className="bd-btn px-4 py-2 text-xs"
           >
             <UserPlus className="h-3.5 w-3.5" />
             Invite Member
@@ -395,7 +395,7 @@ export default function TeamPage() {
         <button
           type="button"
           onClick={() => setDeptFilter("All")}
-          className={`asha-chip px-3.5 py-1.5 text-xs ${
+          className={`bd-chip px-3.5 py-1.5 text-xs ${
             deptFilter === "All"
               ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
               : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)]"
@@ -411,7 +411,7 @@ export default function TeamPage() {
               key={dept}
               type="button"
               onClick={() => setDeptFilter(dept)}
-              className={`asha-chip px-3.5 py-1.5 text-xs ${
+              className={`bd-chip px-3.5 py-1.5 text-xs ${
                 active
                   ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                   : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)]"
@@ -452,7 +452,7 @@ export default function TeamPage() {
           )}
         </div>
       ) : (
-        <div className="asha-card">
+        <div className="bd-card">
           <EmptyState
             icon={<Users className="h-5 w-5" />}
             title="No teammates in this department"
@@ -462,7 +462,7 @@ export default function TeamPage() {
                 <button
                   type="button"
                   onClick={() => setInviteOpen(true)}
-                  className="asha-btn px-4 py-2 text-xs"
+                  className="bd-btn px-4 py-2 text-xs"
                 >
                   Invite Member
                 </button>
@@ -565,11 +565,11 @@ export default function TeamPage() {
             <button
               type="button"
               onClick={() => setInviteOpen(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+            <button type="submit" className="bd-btn px-5 py-2 text-xs">
               Invite
             </button>
           </div>
@@ -624,14 +624,14 @@ export default function TeamPage() {
             <button
               type="button"
               onClick={() => setEditingMember(null)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={editBusy}
-              className="asha-btn px-5 py-2 text-xs disabled:opacity-50"
+              className="bd-btn px-5 py-2 text-xs disabled:opacity-50"
             >
               {editBusy ? "Saving..." : "Save"}
             </button>

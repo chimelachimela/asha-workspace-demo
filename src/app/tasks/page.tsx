@@ -391,7 +391,7 @@ export default function TasksPage() {
               <button
                 type="button"
                 onClick={loadGithub}
-                className="asha-btn-ghost px-3.5 py-2 text-xs"
+                className="bd-btn-ghost px-3.5 py-2 text-xs"
                 aria-label="Refresh GitHub"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${ghLoading ? "animate-spin" : ""}`} />
@@ -400,7 +400,7 @@ export default function TasksPage() {
               <button
                 type="button"
                 onClick={() => setGhModal(true)}
-                className="asha-btn px-4 py-2 text-xs"
+                className="bd-btn px-4 py-2 text-xs"
               >
                 <Plus className="h-3.5 w-3.5" />
                 New Issue
@@ -412,7 +412,7 @@ export default function TasksPage() {
                 <button
                   type="button"
                   onClick={() => setInviteModal(true)}
-                  className="asha-btn-ghost px-4 py-2 text-xs"
+                  className="bd-btn-ghost px-4 py-2 text-xs"
                 >
                   <UserPlus className="h-3.5 w-3.5" />
                   Invite
@@ -421,7 +421,7 @@ export default function TasksPage() {
               <button
                 type="button"
                 onClick={() => setTaskModal(true)}
-                className="asha-btn px-4 py-2 text-xs"
+                className="bd-btn px-4 py-2 text-xs"
               >
                 <Plus className="h-3.5 w-3.5" />
                 New Task
@@ -437,7 +437,7 @@ export default function TasksPage() {
           <button
             type="button"
             onClick={() => setTab("tasks")}
-            className={`asha-chip px-4 py-1.5 text-xs ${
+            className={`bd-chip px-4 py-1.5 text-xs ${
               tab === "tasks"
                 ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                 : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)]"
@@ -449,7 +449,7 @@ export default function TasksPage() {
           <button
             type="button"
             onClick={() => setTab("github")}
-            className={`asha-chip px-4 py-1.5 text-xs ${
+            className={`bd-chip px-4 py-1.5 text-xs ${
               tab === "github"
                 ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                 : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)]"
@@ -464,7 +464,7 @@ export default function TasksPage() {
           type="button"
           onClick={() => setFiltersOpen((prev) => !prev)}
           aria-expanded={filtersOpen}
-          className={`asha-chip px-3.5 py-1.5 text-xs transition ${
+          className={`bd-chip px-3.5 py-1.5 text-xs transition ${
             filtersOpen
               ? "border border-[var(--ink)] bg-[var(--brand-soft)] text-[var(--ink)]"
               : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)] hover:text-[var(--ink)]"
@@ -503,7 +503,7 @@ export default function TasksPage() {
                       key={st.id}
                       type="button"
                       onClick={() => setGhStateFilter(st.id)}
-                      className={`asha-chip px-3 py-1.5 text-xs ${
+                      className={`bd-chip px-3 py-1.5 text-xs ${
                         active
                           ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "border border-[var(--border-strong)] bg-[var(--paper)] text-[var(--muted)]"
@@ -559,7 +559,7 @@ export default function TasksPage() {
             </div>
           )}
 
-          <div className="asha-card overflow-hidden">
+          <div className="bd-card overflow-hidden">
             {visibleGhItems.length > 0 ? (
               <div className="divide-y divide-[var(--border)]">
                 {visibleGhItems.map((item) => (
@@ -640,7 +640,7 @@ export default function TasksPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedStatuses([])}
-                  className={`asha-chip px-3.5 py-1.5 text-xs ${
+                  className={`bd-chip px-3.5 py-1.5 text-xs ${
                     selectedStatuses.length === 0
                       ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                       : "border border-[var(--border-strong)] bg-[var(--paper)] text-[var(--muted)]"
@@ -655,7 +655,7 @@ export default function TasksPage() {
                       key={s.id}
                       type="button"
                       onClick={() => toggleStatusFilter(s.id)}
-                      className={`asha-chip px-3.5 py-1.5 text-xs ${
+                      className={`bd-chip px-3.5 py-1.5 text-xs ${
                         on
                           ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                           : "border border-[var(--border-strong)] bg-[var(--paper)] text-[var(--muted)]"
@@ -700,7 +700,7 @@ export default function TasksPage() {
           )}
 
           {/* Linear-style low-noise task list */}
-          <div className="asha-card overflow-hidden">
+          <div className="bd-card overflow-hidden">
             {visibleTasks.length > 0 ? (
               <div className="divide-y divide-[var(--border)]">
                 {visibleTasks.map((task) => {
@@ -830,7 +830,7 @@ export default function TasksPage() {
                 action={
                   <button
                     onClick={() => setTaskModal(true)}
-                    className="asha-btn px-4 py-2 text-xs"
+                    className="bd-btn px-4 py-2 text-xs"
                   >
                     Add task
                   </button>
@@ -1089,7 +1089,7 @@ export default function TasksPage() {
               <button
                 type="button"
                 onClick={() => setSelectedTaskId(null)}
-                className="asha-btn px-5 py-2 text-xs"
+                className="bd-btn px-5 py-2 text-xs"
               >
                 Done
               </button>
@@ -1134,11 +1134,11 @@ export default function TasksPage() {
             <button
               type="button"
               onClick={() => setGhModal(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+            <button type="submit" className="bd-btn px-5 py-2 text-xs">
               Create Issue
             </button>
           </div>
@@ -1248,11 +1248,11 @@ export default function TasksPage() {
             <button
               type="button"
               onClick={() => setTaskModal(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+            <button type="submit" className="bd-btn px-5 py-2 text-xs">
               Create
             </button>
           </div>
@@ -1312,11 +1312,11 @@ export default function TasksPage() {
             <button
               type="button"
               onClick={() => setInviteModal(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
+              className="bd-btn-ghost px-4 py-2 text-xs"
             >
               Cancel
             </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+            <button type="submit" className="bd-btn px-5 py-2 text-xs">
               Invite
             </button>
           </div>

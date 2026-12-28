@@ -191,7 +191,7 @@ export default function ConnectionsPage() {
     return (
       <div className="space-y-6">
         <div className="h-9 w-48 animate-pulse rounded-full bg-[var(--brand-soft)]" />
-        <div className="asha-card h-56 animate-pulse opacity-60" />
+        <div className="bd-card h-56 animate-pulse opacity-60" />
       </div>
     );
   }
@@ -373,7 +373,7 @@ export default function ConnectionsPage() {
       </div>
 
       {/* Section 1: Universal Push Ingest API */}
-      <section className="asha-card overflow-hidden">
+      <section className="bd-card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-[var(--border)] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-sm font-bold text-[var(--ink)]">Universal Push Ingest API</h2>
@@ -400,7 +400,7 @@ export default function ConnectionsPage() {
             <button
               type="button"
               onClick={() => copyText(workspace.ingestKey, setCopiedKey)}
-              className="asha-btn-ghost px-3 py-1.5 text-[11px]"
+              className="bd-btn-ghost px-3 py-1.5 text-[11px]"
             >
               {copiedKey ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
               {copiedKey ? "Copied" : "Copy"}
@@ -408,7 +408,7 @@ export default function ConnectionsPage() {
             <button
               type="button"
               onClick={handleRotateKey}
-              className="asha-btn-ghost px-3 py-1.5 text-[11px]"
+              className="bd-btn-ghost px-3 py-1.5 text-[11px]"
               title="Generate a new demo ingest key"
             >
               <RefreshCw className="h-3 w-3" /> Rotate
@@ -441,7 +441,7 @@ export default function ConnectionsPage() {
                 type="button"
                 disabled={pinging === ep.kind}
                 onClick={() => void handleTestPing(ep)}
-                className="asha-btn-ghost shrink-0 px-3.5 py-1.5 text-xs disabled:opacity-50"
+                className="bd-btn-ghost shrink-0 px-3.5 py-1.5 text-xs disabled:opacity-50"
               >
                 <Send className="h-3 w-3" />
                 {pinging === ep.kind ? "Sending..." : "Send Test Ping"}
@@ -499,7 +499,7 @@ export default function ConnectionsPage() {
                 key={c.id}
                 type="button"
                 onClick={() => openConnectorModal(c)}
-                className="asha-card flex flex-col items-start p-5 text-left transition hover:-translate-y-0.5"
+                className="bd-card flex flex-col items-start p-5 text-left transition hover:-translate-y-0.5"
               >
                 <div className="flex w-full items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
@@ -534,7 +534,7 @@ export default function ConnectionsPage() {
       </section>
 
       {/* Section 3: Agent Setup Kit (WORKSPACE_CONNECT.md) */}
-      <section className="asha-card overflow-hidden">
+      <section className="bd-card overflow-hidden">
         <div className="flex flex-col gap-4 border-b border-[var(--border)] px-6 py-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -555,7 +555,7 @@ export default function ConnectionsPage() {
                     setCopiedPrompt
                   )
                 }
-                className="asha-chip bg-[#7b17e8] px-3.5 py-1.5 text-xs text-white"
+                className="bd-chip bg-[#7b17e8] px-3.5 py-1.5 text-xs text-white"
               >
                 {copiedPrompt ? <Check className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
                 {copiedPrompt ? "Prompt Copied" : "Copy Agent Prompt"}
@@ -563,14 +563,14 @@ export default function ConnectionsPage() {
               <button
                 type="button"
                 onClick={downloadKit}
-                className="asha-btn-ghost px-3 py-1.5 text-xs"
+                className="bd-btn-ghost px-3 py-1.5 text-xs"
               >
                 <Download className="h-3.5 w-3.5" /> Download .md
               </button>
               <button
                 type="button"
                 onClick={() => copyText(kitMarkdown, setCopiedKit)}
-                className="asha-btn-ghost px-3 py-1.5 text-xs"
+                className="bd-btn-ghost px-3 py-1.5 text-xs"
               >
                 {copiedKit ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 {copiedKit ? "Copied" : "Copy"}
@@ -587,7 +587,7 @@ export default function ConnectionsPage() {
                     key={st}
                     type="button"
                     onClick={() => handleStackChange(st)}
-                    className={`asha-chip px-3 py-1 text-[11px] ${
+                    className={`bd-chip px-3 py-1 text-[11px] ${
                       active
                         ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
                         : "border border-[var(--border-strong)] bg-[var(--paper)] text-[var(--muted)]"
@@ -730,7 +730,7 @@ export default function ConnectionsPage() {
                     type="button"
                     disabled={connectorBusy}
                     onClick={() => void submitConnectorAction("save")}
-                    className="asha-btn-ghost px-3.5 py-2 text-xs disabled:opacity-50"
+                    className="bd-btn-ghost px-3.5 py-2 text-xs disabled:opacity-50"
                   >
                     Save without testing
                   </button>
@@ -738,7 +738,7 @@ export default function ConnectionsPage() {
                 <button
                   type="submit"
                   disabled={connectorBusy}
-                  className="asha-btn px-5 py-2 text-xs disabled:opacity-60"
+                  className="bd-btn px-5 py-2 text-xs disabled:opacity-60"
                 >
                   {connectorBusy
                     ? "Verifying..."

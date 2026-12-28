@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Eye, EyeOff, Sparkles } from "lucide-react";
 import type { WorkspaceCurrency } from "@/lib/types";
-import { AshaLogo } from "@/components/AshaLogo";
+import { BrandLogo } from "@/components/BrandLogo";
 import { useRole } from "@/components/RoleContext";
 
 const CURRENCIES: WorkspaceCurrency[] = ["USD", "NGN", "GBP", "EUR"];
@@ -82,14 +82,14 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <div className="asha-card asha-page-fade w-full max-w-md p-8">
+      <div className="bd-card bd-page-fade w-full max-w-md p-8">
         <div className="flex flex-col items-center text-center">
           <h1 className="sr-only">backdesk</h1>
-          <AshaLogo
-            className="h-7 w-auto"
-            showWorkspace
+          <BrandLogo
+            variant="backdesk"
+            className="h-7 w-7"
             suffix="backdesk"
-            workspaceClassName="text-[20px]"
+            suffixClassName="text-[20px] font-extrabold text-[var(--ink)]"
           />
           <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
             Plug-and-play product operations workspace backed by Cloudflare D1.
@@ -219,7 +219,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading || demoLoading}
-            className="asha-btn w-full py-3 text-sm disabled:opacity-60"
+            className="bd-btn w-full py-3 text-sm disabled:opacity-60"
           >
             {loading
               ? mode === "signup"
@@ -242,7 +242,7 @@ export default function LoginPage() {
           type="button"
           onClick={handleEnterDemo}
           disabled={loading || demoLoading}
-          className="asha-btn-ghost w-full py-2.5 text-xs disabled:opacity-60"
+          className="bd-btn-ghost w-full py-2.5 text-xs disabled:opacity-60"
         >
           {demoLoading ? "Opening demo..." : "Enter Demo Workspace"}
         </button>

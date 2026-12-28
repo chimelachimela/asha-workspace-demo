@@ -44,13 +44,14 @@ import type {
 } from "./types";
 import { createId } from "./utils";
 
+const STORAGE_KEY_V3 = "backdesk_demo_v3";
 const STORAGE_KEY_V2 = "asha_workspace_demo_v2";
 const STORAGE_KEY_V1 = "asha_workspace_demo_v1";
 const CLOUD_ACTIVE_ORG_KEY = "backdesk_active_org_id";
-export const DEMO_RESET_EVENT = "asha-demo-reset";
-export const DEMO_UPDATED_EVENT = "asha-demo-updated";
+export const DEMO_RESET_EVENT = "backdesk-demo-reset";
+export const DEMO_UPDATED_EVENT = "backdesk-demo-updated";
 export const CLOUD_SYNC_EVENT = "backdesk-cloud-sync";
-export const OPEN_WORKSPACE_SETTINGS_EVENT = "asha-open-workspace-settings";
+export const OPEN_WORKSPACE_SETTINGS_EVENT = "backdesk-open-workspace-settings";
 
 export type WorkspaceMode = "demo" | "cloud";
 export type CloudSyncState = "idle" | "saving" | "saved" | "error";
@@ -215,6 +216,21 @@ export function loadMultiOrgStore(): MultiOrgStore {
     return createMultiOrgSeed();
   }
   try {
+    const v3 = window.localStorage.getItem(STORAGE_KEY_V3);
+    if (v3) {
+      const parsed = JSON.parse(v3) as Partial<MultiOrgStore>;
+      if (parsed && Array.isArray(parsed.orgs) && parsed.orgs.length > 0) {
+        const orgs = parsed.orgs.filter(isValidOrgData).map(normalizeOrg);
+        if (orgs.length > 0) {
+          const activeOrgId = orgs.some((o) => o.workspace.id === parsed.activeOrgId)
+            ? (parsed.activeOrgId as string)
+            : orgs[0].workspace.id;
+          return { activeOrgId, orgs };
+        }
+      }
+    }
+
+    // Graceful migration from v2 storage key
     const v2 = window.localStorage.getItem(STORAGE_KEY_V2);
     if (v2) {
       const parsed = JSON.parse(v2) as Partial<MultiOrgStore>;
@@ -224,7 +240,9 @@ export function loadMultiOrgStore(): MultiOrgStore {
           const activeOrgId = orgs.some((o) => o.workspace.id === parsed.activeOrgId)
             ? (parsed.activeOrgId as string)
             : orgs[0].workspace.id;
-          return { activeOrgId, orgs };
+          const migrated: MultiOrgStore = { activeOrgId, orgs };
+          saveMultiOrgStore(migrated);
+          return migrated;
         }
       }
     }
@@ -267,7 +285,7 @@ export function saveMultiOrgStore(store: MultiOrgStore): void {
     return;
   }
   try {
-    window.localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(store));
+    window.localStorage.setItem(STORAGE_KEY_V3, JSON.stringify(store));
     window.dispatchEvent(new CustomEvent(DEMO_UPDATED_EVENT));
   } catch {
     // ignore quota errors
@@ -857,7 +875,7 @@ export function addTicket(input: {
 }): SupportTicket {
   const state = loadDemoState();
   const now = new Date().toISOString();
-  const code = `ASHA-${101 + state.tickets.length}`;
+  const code = `${state.workspace.slug.slice(0, 4).toUpperCase()}-${101 + state.tickets.length}`;
   const msg: TicketMessage = {
     id: createId("msg"),
     sender: "customer",
