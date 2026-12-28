@@ -600,7 +600,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {user?.isDemo === false ? (
           <div className="flex items-center justify-between px-1.5 text-[10.5px] font-medium text-[var(--faint)]">
-            <span>Cloud Sync · D1</span>
+            <span>Cloud Sync</span>
             {syncState === "error" ? (
               <button
                 type="button"

@@ -38,6 +38,7 @@ import type {
   WorkspaceConfig,
 } from "@/lib/types";
 import { formatRelativeDate } from "@/lib/utils";
+import { FigmaIcon, GitHubIcon } from "@/components/BrandIcons";
 import { MarkdownView } from "@/components/MarkdownView";
 import { Modal } from "@/components/Modal";
 import { useRole } from "@/components/RoleContext";
@@ -252,7 +253,7 @@ export default function ConnectionsPage() {
         }
         setPingToast(
           isCloud
-            ? `Live ping persisted to Cloudflare D1 at ${ep.path}!`
+            ? `Live ping saved at ${ep.path}!`
             : `Live ping received at ${ep.path} — check Overview, Support, or Finance!`
         );
         setTimeout(() => setPingToast(""), 3500);
@@ -485,7 +486,7 @@ export default function ConnectionsPage() {
             <p className="text-xs text-[var(--muted)]">
               {connectedCount} of {connectors.length} configured for {workspace.name}{" "}
               {isCloud
-                ? "(encrypted at rest with AES-256-GCM in Cloudflare D1)."
+                ? "(credentials encrypted at rest)."
                 : "(demo mode — stored locally in browser)."}
             </p>
           </div>
@@ -504,7 +505,13 @@ export default function ConnectionsPage() {
                 <div className="flex w-full items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand-soft)] text-[var(--ink)]">
-                      <Plug className="h-4 w-4" />
+                      {c.id === "github" ? (
+                        <GitHubIcon className="h-4 w-4" />
+                      ) : c.id === "figma" ? (
+                        <FigmaIcon className="h-4 w-4" />
+                      ) : (
+                        <Plug className="h-4 w-4" />
+                      )}
                     </span>
                     <div>
                       <p className="text-sm font-bold text-[var(--ink)]">{c.name}</p>
@@ -645,7 +652,7 @@ export default function ConnectionsPage() {
         description={
           activeConnector
             ? isCloud
-              ? `${activeConnector.description} Credentials are encrypted at rest (AES-256-GCM) in Cloudflare D1.`
+              ? `${activeConnector.description} Credentials are encrypted at rest.`
               : `${activeConnector.description} (Demo mode: saved only in browser localStorage.)`
             : undefined
         }

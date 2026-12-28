@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { ExternalLink, Layers } from "lucide-react";
+import { ExternalLink } from "lucide-react";
+import { FigmaIcon } from "@/components/BrandIcons";
 
 const FIGMA_URL_RE = /^https:\/\/(www\.)?figma\.com\//i;
 
@@ -13,13 +14,13 @@ export function FigmaEmbed({ url, title = "Figma preview" }: { url: string; titl
   const clean = url.trim();
   if (!isValidFigmaUrl(clean)) return null;
 
-  const embedSrc = `https://www.figma.com/embed?embed_host=asha-workspace&url=${encodeURIComponent(clean)}`;
+  const embedSrc = `https://www.figma.com/embed?embed_host=backdesk&url=${encodeURIComponent(clean)}`;
 
   return (
     <div className="overflow-hidden rounded-[16px] border border-[var(--border-strong)] bg-[var(--panel)]">
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-2.5 text-xs">
         <span className="inline-flex items-center gap-2 font-bold text-[var(--ink)]">
-          <Layers className="h-3.5 w-3.5" />
+          <FigmaIcon className="h-3.5 w-3.5" />
           Figma Preview
         </span>
         <a

@@ -10,8 +10,6 @@ import {
   CircleDot,
   Clock,
   ExternalLink,
-  GitBranch,
-  Layers,
   Plus,
   RefreshCw,
   SlidersHorizontal,
@@ -29,6 +27,7 @@ import {
   patchTask,
 } from "@/lib/demo-client-store";
 import { DEMO_GITHUB_REPOS, type GitHubFeedItem } from "@/lib/demo-seed";
+import { FigmaIcon, GitHubIcon } from "@/components/BrandIcons";
 import { FigmaEmbed, isValidFigmaUrl } from "@/components/FigmaEmbed";
 import {
   AGILE_DEPARTMENTS,
@@ -455,7 +454,7 @@ export default function TasksPage() {
                 : "border border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)]"
             }`}
           >
-            <GitBranch className="h-3.5 w-3.5" />
+            <GitHubIcon className="h-3.5 w-3.5" />
             GitHub ({visibleGhItems.length})
           </button>
         </div>
@@ -605,7 +604,7 @@ export default function TasksPage() {
               </div>
             ) : (
               <EmptyState
-                icon={<GitBranch className="h-5 w-5" />}
+                icon={<GitHubIcon className="h-5 w-5" />}
                 title={
                   ghLoading
                     ? "Loading sample GitHub feed..."
@@ -777,7 +776,7 @@ export default function TasksPage() {
                               aria-label="Open Figma link"
                               className="rounded-lg p-1.5 text-[var(--faint)] transition hover:bg-[var(--brand-soft)] hover:text-[var(--ink)]"
                             >
-                              <Layers className="h-3.5 w-3.5" />
+                              <FigmaIcon className="h-3.5 w-3.5" />
                             </a>
                           )}
                           {task.githubUrl && (
@@ -789,7 +788,7 @@ export default function TasksPage() {
                               aria-label="Open GitHub link"
                               className="rounded-lg p-1.5 text-[var(--faint)] transition hover:bg-[var(--brand-soft)] hover:text-[var(--ink)]"
                             >
-                              <GitBranch className="h-3.5 w-3.5" />
+                              <GitHubIcon className="h-3.5 w-3.5" />
                             </a>
                           )}
                         </div>

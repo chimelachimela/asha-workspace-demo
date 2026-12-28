@@ -92,7 +92,7 @@ export default function LoginPage() {
             suffixClassName="text-[20px] font-extrabold text-[var(--ink)]"
           />
           <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
-            Plug-and-play product operations workspace backed by Cloudflare D1.
+            One calm desk for your product&apos;s metrics, tasks, docs, finance, and support.
           </p>
         </div>
 

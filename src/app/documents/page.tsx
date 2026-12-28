@@ -8,7 +8,6 @@ import {
   FilePlus2,
   FileText,
   FolderOpen,
-  Layers,
   Pencil,
   Printer,
   Save,
@@ -22,6 +21,7 @@ import {
   loadDemoState,
   updateDocument,
 } from "@/lib/demo-client-store";
+import { FigmaIcon } from "@/components/BrandIcons";
 import { FigmaEmbed, isValidFigmaUrl } from "@/components/FigmaEmbed";
 import { MarkdownView } from "@/components/MarkdownView";
 import {
@@ -679,7 +679,7 @@ export default function DocumentsPage() {
                 <div className="flex items-center gap-1.5">
                   {isValidFigmaUrl(doc.figmaUrl) && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--ink)]">
-                      <Layers className="h-2.5 w-2.5" /> Figma
+                      <FigmaIcon className="h-3 w-3" /> Figma
                     </span>
                   )}
                   <StatusBadge label={doc.folder} tone="neutral" />
