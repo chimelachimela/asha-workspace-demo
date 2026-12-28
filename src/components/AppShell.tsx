@@ -815,7 +815,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Modal
         open={newOrgOpen}
         onClose={() => setNewOrgOpen(false)}
-        title="Create Organization Workspace"
+        title="Create Organization Backdesk"
         description="Spin up a fresh, stack-agnostic Backdesk workspace and grab your Agent Setup Kit."
         maxWidthClass="max-w-md"
       >
