@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
+import { readSessionCookieValue, verifySessionToken } from "@/lib/auth";
 
 const PUBLIC_PATHS = [
   "/login",
@@ -21,7 +21,7 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const token = readSessionCookieValue(req.cookies);
   const session = await verifySessionToken(token);
 
   if (!session) {

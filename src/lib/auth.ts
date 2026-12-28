@@ -1,7 +1,10 @@
+import { getRuntimeSecrets } from "./cf-env";
+import { timingSafeEqualString } from "./crypto";
 import type { UserRole } from "./types";
 import { normalizeRole } from "./utils";
 
-export const SESSION_COOKIE_NAME = "asha_ws_session";
+export const SESSION_COOKIE_NAME = "backdesk_session";
+export const LEGACY_SESSION_COOKIE_NAME = "asha_ws_session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export interface SessionUser {
@@ -9,11 +12,8 @@ export interface SessionUser {
   email: string;
   fullName: string;
   role: UserRole;
+  isDemo: boolean;
   exp: number;
-}
-
-function getSecret(): string {
-  return process.env.DEMO_SESSION_SECRET || "asha-portfolio-demo-session-key";
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -35,10 +35,11 @@ function base64UrlToBytes(input: string): Uint8Array {
 }
 
 async function hmacSign(data: string): Promise<string> {
+  const { sessionSecret } = await getRuntimeSecrets();
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
-    enc.encode(getSecret()),
+    enc.encode(sessionSecret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
@@ -47,9 +48,12 @@ async function hmacSign(data: string): Promise<string> {
   return bytesToBase64Url(new Uint8Array(sig));
 }
 
-export async function createSessionToken(user: Omit<SessionUser, "exp">): Promise<string> {
+export async function createSessionToken(
+  user: Omit<SessionUser, "exp" | "isDemo"> & { isDemo?: boolean }
+): Promise<string> {
   const payload: SessionUser = {
     ...user,
+    isDemo: Boolean(user.isDemo),
     exp: Date.now() + SESSION_TTL_MS,
   };
   const encoded = bytesToBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
@@ -57,7 +61,9 @@ export async function createSessionToken(user: Omit<SessionUser, "exp">): Promis
   return `${encoded}.${signature}`;
 }
 
-export async function verifySessionToken(token: string | undefined | null): Promise<SessionUser | null> {
+export async function verifySessionToken(
+  token: string | undefined | null
+): Promise<SessionUser | null> {
   if (!token) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
@@ -66,23 +72,30 @@ export async function verifySessionToken(token: string | undefined | null): Prom
 
   try {
     const expected = await hmacSign(encoded);
-    if (expected.length !== sig.length) return null;
-    let diff = 0;
-    for (let i = 0; i < expected.length; i++) {
-      diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
-    }
-    if (diff !== 0) return null;
+    if (!timingSafeEqualString(expected, sig)) return null;
 
     const json = new TextDecoder().decode(base64UrlToBytes(encoded));
-    const parsed = JSON.parse(json) as SessionUser;
+    const parsed = JSON.parse(json) as Partial<SessionUser>;
     if (!parsed?.userId || !parsed?.email || !parsed?.exp || parsed.exp < Date.now()) {
       return null;
     }
     return {
-      ...parsed,
+      userId: parsed.userId,
+      email: parsed.email,
+      fullName: parsed.fullName || parsed.email.split("@")[0],
       role: normalizeRole(parsed.role),
+      isDemo: parsed.isDemo !== false,
+      exp: parsed.exp,
     };
   } catch {
     return null;
   }
+}
+
+export function readSessionCookieValue(cookies: {
+  get(name: string): { value: string } | undefined;
+}): string | undefined {
+  return (
+    cookies.get(SESSION_COOKIE_NAME)?.value || cookies.get(LEGACY_SESSION_COOKIE_NAME)?.value
+  );
 }

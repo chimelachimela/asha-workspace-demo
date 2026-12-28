@@ -24,7 +24,8 @@ import {
   DEMO_UPDATED_EVENT,
   loadDemoState,
   recordIngestResult,
-  rotateIngestKey,
+  rotateIngestKeyAsync,
+  syncActiveOrgFromServer,
   updateConnector,
   updateWorkspaceConfig,
 } from "@/lib/demo-client-store";
@@ -134,11 +135,12 @@ const CONNECTOR_FIELDS: Record<ConnectorId, Array<{ key: string; label: string; 
 };
 
 export default function ConnectionsPage() {
-  const { meta, loading: roleLoading } = useRole();
+  const { user, meta, loading: roleLoading } = useRole();
+  const isCloud = user?.isDemo === false;
   const [workspace, setWorkspace] = useState<WorkspaceConfig | null>(null);
   const [connectors, setConnectors] = useState<OrgConnector[]>([]);
   const [ingestLog, setIngestLog] = useState<IngestLogEntry[]>([]);
-  const [origin, setOrigin] = useState("https://asha-workspace-demo.chimela.workers.dev");
+  const [origin, setOrigin] = useState("https://backdesk.chimela.workers.dev");
   const [showKey, setShowKey] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
   const [copiedKit, setCopiedKit] = useState(false);
@@ -148,6 +150,9 @@ export default function ConnectionsPage() {
   const [pingToast, setPingToast] = useState("");
   const [activeConnector, setActiveConnector] = useState<OrgConnector | null>(null);
   const [connectorDraft, setConnectorDraft] = useState<Record<string, string>>({});
+  const [connectorBusy, setConnectorBusy] = useState(false);
+  const [connectorError, setConnectorError] = useState("");
+  const [connectorSuccess, setConnectorSuccess] = useState("");
   const [revealSecretFields, setRevealSecretFields] = useState<Record<string, boolean>>({});
 
   const load = useCallback(() => {
@@ -210,10 +215,12 @@ export default function ConnectionsPage() {
     }
   };
 
-  const handleRotateKey = () => {
-    rotateIngestKey();
-    setShowKey(true);
-    load();
+  const handleRotateKey = async () => {
+    const next = await rotateIngestKeyAsync();
+    if (next) {
+      setShowKey(true);
+      load();
+    }
   };
 
   const handleTestPing = async (ep: (typeof INGEST_ENDPOINTS)[number]) => {
@@ -234,12 +241,20 @@ export default function ConnectionsPage() {
         body: JSON.stringify(payload),
       });
       if (res.ok) {
-        recordIngestResult(
-          ep.kind,
-          payload,
-          `POST ${ep.path} · test ping received (200)`
+        if (isCloud) {
+          await syncActiveOrgFromServer(workspace.id);
+        } else {
+          recordIngestResult(
+            ep.kind,
+            payload,
+            `POST ${ep.path} · test ping received (200)`
+          );
+        }
+        setPingToast(
+          isCloud
+            ? `Live ping persisted to Cloudflare D1 at ${ep.path}!`
+            : `Live ping received at ${ep.path} — check Overview, Support, or Finance!`
         );
-        setPingToast(`Live ping received at ${ep.path} — check Overview, Support, or Finance!`);
         setTimeout(() => setPingToast(""), 3500);
         load();
       } else {
@@ -255,30 +270,79 @@ export default function ConnectionsPage() {
   const openConnectorModal = (c: OrgConnector) => {
     setActiveConnector(c);
     setConnectorDraft({ ...c.config });
+    setConnectorError("");
+    setConnectorSuccess("");
     setRevealSecretFields({});
+  };
+
+  const submitConnectorAction = async (action: "save" | "test_and_save" | "disconnect") => {
+    if (!activeConnector) return;
+    setConnectorError("");
+    setConnectorSuccess("");
+
+    if (!isCloud) {
+      if (action === "disconnect") {
+        updateConnector(activeConnector.id, {
+          status: "not_connected",
+          config: {},
+          lastSyncedAt: undefined,
+        });
+      } else {
+        updateConnector(activeConnector.id, {
+          status: "connected",
+          config: connectorDraft,
+          lastSyncedAt: new Date().toISOString(),
+        });
+      }
+      setActiveConnector(null);
+      load();
+      return;
+    }
+
+    setConnectorBusy(true);
+    try {
+      const res = await fetch("/api/connectors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orgId: workspace.id,
+          connectorId: activeConnector.id,
+          action,
+          config: connectorDraft,
+        }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        verified?: boolean;
+        verificationMessage?: string;
+        error?: string;
+      };
+      if (!res.ok || !json.ok) {
+        setConnectorError(json.error || "Could not update connector.");
+        return;
+      }
+      await syncActiveOrgFromServer(workspace.id);
+      load();
+      if (action === "test_and_save" && json.verificationMessage) {
+        setConnectorSuccess(json.verificationMessage);
+        setTimeout(() => setActiveConnector(null), 900);
+      } else {
+        setActiveConnector(null);
+      }
+    } catch {
+      setConnectorError("Network error while updating connector.");
+    } finally {
+      setConnectorBusy(false);
+    }
   };
 
   const handleSaveConnector = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeConnector) return;
-    updateConnector(activeConnector.id, {
-      status: "connected",
-      config: connectorDraft,
-      lastSyncedAt: new Date().toISOString(),
-    });
-    setActiveConnector(null);
-    load();
+    void submitConnectorAction(isCloud ? "test_and_save" : "save");
   };
 
   const handleDisconnectConnector = () => {
-    if (!activeConnector) return;
-    updateConnector(activeConnector.id, {
-      status: "not_connected",
-      config: {},
-      lastSyncedAt: undefined,
-    });
-    setActiveConnector(null);
-    load();
+    void submitConnectorAction("disconnect");
   };
 
   const handleStackChange = (stack: TechStackPreset) => {
@@ -419,7 +483,10 @@ export default function ConnectionsPage() {
               Native Connectors
             </h2>
             <p className="text-xs text-[var(--muted)]">
-              {connectedCount} of {connectors.length} configured for {workspace.name} (demo mode — stored locally in browser).
+              {connectedCount} of {connectors.length} configured for {workspace.name}{" "}
+              {isCloud
+                ? "(encrypted at rest with AES-256-GCM in Cloudflare D1)."
+                : "(demo mode — stored locally in browser)."}
             </p>
           </div>
         </div>
@@ -577,19 +644,27 @@ export default function ConnectionsPage() {
         title={activeConnector ? `Configure ${activeConnector.name}` : ""}
         description={
           activeConnector
-            ? `${activeConnector.description} (Demo mode: saved only in browser localStorage.)`
+            ? isCloud
+              ? `${activeConnector.description} Credentials are encrypted at rest (AES-256-GCM) in Cloudflare D1.`
+              : `${activeConnector.description} (Demo mode: saved only in browser localStorage.)`
             : undefined
         }
         maxWidthClass="max-w-md"
       >
         {activeConnector && (
           <form onSubmit={handleSaveConnector} className="space-y-4">
+            {isCloud && activeConnector.hasSecret && (
+              <div className="rounded-xl border border-[var(--ok)]/25 bg-[var(--ok)]/10 px-3 py-2 text-[11px] font-semibold text-[var(--ok)]">
+                Saved secret: <span className="font-mono">{activeConnector.secretHint || "••••••••"}</span> (leave blank to keep)
+              </div>
+            )}
+
             {CONNECTOR_FIELDS[activeConnector.id].map((field) => {
               const revealed = Boolean(revealSecretFields[field.key]);
               return (
                 <div key={field.key} className="space-y-1.5">
                   <label className="block text-xs font-semibold text-[var(--ink)]">
-                    {field.label}
+                    {isCloud ? field.label.replace(" (demo masked)", "") : field.label}
                   </label>
                   <div className="relative">
                     <input
@@ -598,7 +673,11 @@ export default function ConnectionsPage() {
                       onChange={(e) =>
                         setConnectorDraft({ ...connectorDraft, [field.key]: e.target.value })
                       }
-                      placeholder={field.placeholder}
+                      placeholder={
+                        field.secret && isCloud && activeConnector.hasSecret
+                          ? "Leave blank to keep saved secret"
+                          : field.placeholder
+                      }
                       className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] py-2.5 pl-4 pr-10 text-sm outline-none focus:border-[var(--ink)]"
                     />
                     {field.secret && (
@@ -621,28 +700,51 @@ export default function ConnectionsPage() {
               );
             })}
 
-            <div className="flex items-center justify-between pt-2">
+            {connectorError && (
+              <p className="rounded-xl bg-[var(--danger)]/10 px-3 py-2 text-xs font-semibold text-[var(--danger)]">
+                {connectorError}
+              </p>
+            )}
+            {connectorSuccess && (
+              <p className="rounded-xl bg-[var(--ok)]/10 px-3 py-2 text-xs font-semibold text-[var(--ok)]">
+                {connectorSuccess}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               {activeConnector.status === "connected" ? (
                 <button
                   type="button"
+                  disabled={connectorBusy}
                   onClick={handleDisconnectConnector}
-                  className="text-xs font-semibold text-[var(--danger)] hover:underline"
+                  className="text-xs font-semibold text-[var(--danger)] hover:underline disabled:opacity-50"
                 >
                   Disconnect
                 </button>
               ) : (
                 <span />
               )}
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {isCloud && (
+                  <button
+                    type="button"
+                    disabled={connectorBusy}
+                    onClick={() => void submitConnectorAction("save")}
+                    className="asha-btn-ghost px-3.5 py-2 text-xs disabled:opacity-50"
+                  >
+                    Save without testing
+                  </button>
+                )}
                 <button
-                  type="button"
-                  onClick={() => setActiveConnector(null)}
-                  className="asha-btn-ghost px-4 py-2 text-xs"
+                  type="submit"
+                  disabled={connectorBusy}
+                  className="asha-btn px-5 py-2 text-xs disabled:opacity-60"
                 >
-                  Cancel
-                </button>
-                <button type="submit" className="asha-btn px-5 py-2 text-xs">
-                  Save & Connect
+                  {connectorBusy
+                    ? "Verifying..."
+                    : isCloud
+                      ? "Test & Save"
+                      : "Save & Connect"}
                 </button>
               </div>
             </div>

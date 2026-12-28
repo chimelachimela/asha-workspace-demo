@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { getD1 } from "@/lib/cf-env";
+import { authenticateUser } from "@/lib/d1-store";
 import { DEMO_FOUNDER_USER } from "@/lib/demo-seed";
-import { getDemoServerState } from "@/lib/demo-server-store";
+import type { UserRole } from "@/lib/types";
 
-async function issueDemoSession(user: {
+async function issueSession(user: {
   userId: string;
   email: string;
   fullName: string;
-  role: typeof DEMO_FOUNDER_USER.role;
+  role: UserRole;
+  isDemo: boolean;
 }) {
   const token = await createSessionToken(user);
   const res = NextResponse.json({ user });
@@ -31,41 +34,49 @@ export async function POST(req: NextRequest) {
       password?: string;
     };
 
-    if (body.demo) {
-      return await issueDemoSession({
+    if (body.demo === true) {
+      return await issueSession({
         userId: DEMO_FOUNDER_USER.userId,
         email: DEMO_FOUNDER_USER.email,
         fullName: DEMO_FOUNDER_USER.fullName,
         role: DEMO_FOUNDER_USER.role,
+        isDemo: true,
       });
     }
 
     const email = String(body.email || "").trim().toLowerCase();
-    if (!email) {
-      return await issueDemoSession({
-        userId: DEMO_FOUNDER_USER.userId,
-        email: DEMO_FOUNDER_USER.email,
-        fullName: DEMO_FOUNDER_USER.fullName,
-        role: DEMO_FOUNDER_USER.role,
-      });
-    }
-
-    const state = getDemoServerState();
-    const member = state.teamMembers.find((m) => m.email.toLowerCase() === email);
-    if (!member) {
+    const password = String(body.password || "");
+    if (!email || !password) {
       return NextResponse.json(
-        { error: "Demo account not found. Use 1-click Enter Demo Workspace below." },
-        { status: 403 }
+        { error: "Enter both email and password, or use Enter Demo Workspace below." },
+        { status: 400 }
       );
     }
 
-    return await issueDemoSession({
-      userId: member.id,
+    const db = await getD1();
+    if (!db) {
+      return NextResponse.json(
+        { error: "Database binding (D1) is unavailable in this environment." },
+        { status: 503 }
+      );
+    }
+
+    const member = await authenticateUser(db, email, password);
+    if (!member) {
+      return NextResponse.json(
+        { error: "Invalid email or password." },
+        { status: 401 }
+      );
+    }
+
+    return await issueSession({
+      userId: member.userId,
       email: member.email,
       fullName: member.fullName,
       role: member.role,
+      isDemo: false,
     });
   } catch {
-    return NextResponse.json({ error: "Demo sign-in failed. Please try again." }, { status: 500 });
+    return NextResponse.json({ error: "Sign-in failed. Please try again." }, { status: 500 });
   }
 }

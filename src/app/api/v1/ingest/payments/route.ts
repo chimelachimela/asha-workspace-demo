@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getD1 } from "@/lib/cf-env";
+import { applyD1Ingest } from "@/lib/d1-store";
 import { ingestServerPayment } from "@/lib/demo-server-store";
 import { authenticateIngestRequest } from "@/lib/ingest-auth";
 
@@ -14,7 +16,7 @@ export async function POST(req: NextRequest) {
     status?: string;
   };
 
-  const auth = authenticateIngestRequest(req, body.orgSlug);
+  const auth = await authenticateIngestRequest(req, body.orgSlug);
   if (!auth.ok || !auth.org) {
     return NextResponse.json({ ok: false, error: auth.error }, { status: 401 });
   }
@@ -27,7 +29,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const transaction = ingestServerPayment(auth.org, {
+  const payload = {
     reference: body.reference,
     amount,
     currency: body.currency,
@@ -35,12 +37,32 @@ export async function POST(req: NextRequest) {
     customerEmail: String(body.customerEmail || "billing@example.studio"),
     channel: body.channel,
     status: body.status,
-  });
+  };
 
+  if (auth.source === "d1" && auth.orgId) {
+    const db = await getD1();
+    if (db) {
+      const result = await applyD1Ingest(db, auth.orgId, "payments", payload);
+      return NextResponse.json(
+        {
+          ok: true,
+          kind: "payments",
+          persisted: "d1",
+          orgSlug: auth.orgSlug,
+          receivedAt: new Date().toISOString(),
+          transaction: result?.data ?? payload,
+        },
+        { status: 201 }
+      );
+    }
+  }
+
+  const transaction = ingestServerPayment(auth.org, payload);
   return NextResponse.json(
     {
       ok: true,
       kind: "payments",
+      persisted: "demo",
       orgSlug: auth.org.workspace.slug,
       receivedAt: new Date().toISOString(),
       transaction,

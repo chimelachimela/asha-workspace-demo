@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateConnectKitMarkdown } from "@/lib/agent-setup-kit";
+import { getD1 } from "@/lib/cf-env";
+import { findD1OrgBySlug } from "@/lib/d1-store";
 import { getServerOrgBySlug } from "@/lib/demo-server-store";
 import type { TechStackPreset } from "@/lib/types";
 
@@ -14,7 +16,18 @@ const VALID_STACKS = new Set<TechStackPreset>([
 export async function GET(req: NextRequest) {
   const orgParam = req.nextUrl.searchParams.get("org");
   const stackParam = req.nextUrl.searchParams.get("stack") as TechStackPreset | null;
-  const org = getServerOrgBySlug(orgParam);
+
+  let org = null;
+  if (orgParam) {
+    const db = await getD1();
+    if (db) {
+      org = await findD1OrgBySlug(db, orgParam);
+    }
+  }
+  if (!org) {
+    org = getServerOrgBySlug(orgParam);
+  }
+
   const stack: TechStackPreset =
     stackParam && VALID_STACKS.has(stackParam) ? stackParam : org.workspace.stack;
 

@@ -2,6 +2,11 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
+import {
+  clearCloudWorkspace,
+  hydrateCloudWorkspace,
+} from "@/lib/demo-client-store";
+import type { OrgWorkspaceData } from "@/lib/demo-seed";
 import type { Department, UserRole } from "@/lib/types";
 import {
   getEffectivePermissions,
@@ -18,6 +23,7 @@ interface AuthUser {
   role: UserRole;
   department?: Department;
   secondaryDepartments?: Department[];
+  isDemo?: boolean;
 }
 
 interface RoleContextValue {
@@ -46,16 +52,40 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch("/api/auth/me", { cache: "no-store" });
       if (res.ok) {
         const json = (await res.json()) as { user: AuthUser | null };
-        const normalized = json.user ? { ...json.user, role: normalizeRole(json.user.role) } : null;
+        const normalized = json.user
+          ? {
+              ...json.user,
+              role: normalizeRole(json.user.role),
+              isDemo: json.user.isDemo !== false,
+            }
+          : null;
+
+        if (normalized && !normalized.isDemo) {
+          const stateRes = await fetch("/api/workspace/state", { cache: "no-store" });
+          if (stateRes.ok) {
+            const stateJson = (await stateRes.json()) as {
+              mode?: "demo" | "cloud";
+              orgs?: OrgWorkspaceData[];
+            };
+            if (stateJson.mode === "cloud" && Array.isArray(stateJson.orgs) && stateJson.orgs.length > 0) {
+              hydrateCloudWorkspace(stateJson.orgs);
+            }
+          }
+        } else {
+          clearCloudWorkspace();
+        }
+
         setUser(normalized);
         if (!normalized || !isFullAccessRole(normalized.role)) {
           setPreviewRoleState(null);
         }
       } else {
+        clearCloudWorkspace();
         setUser(null);
         setPreviewRoleState(null);
       }
     } catch {
+      clearCloudWorkspace();
       setUser(null);
       setPreviewRoleState(null);
     } finally {

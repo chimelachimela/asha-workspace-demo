@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getD1 } from "@/lib/cf-env";
+import { applyD1Ingest } from "@/lib/d1-store";
 import { ingestServerEvent } from "@/lib/demo-server-store";
 import { authenticateIngestRequest } from "@/lib/ingest-auth";
 
@@ -10,7 +12,7 @@ export async function POST(req: NextRequest) {
     durationSeconds?: number;
   };
 
-  const auth = authenticateIngestRequest(req, body.orgSlug);
+  const auth = await authenticateIngestRequest(req, body.orgSlug);
   if (!auth.ok || !auth.org) {
     return NextResponse.json({ ok: false, error: auth.error }, { status: 401 });
   }
@@ -23,15 +25,32 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const event = ingestServerEvent(auth.org, {
+  const payload = {
     path,
     feature: body.feature ? String(body.feature) : undefined,
     durationSeconds: Number(body.durationSeconds || 0),
-  });
+  };
 
+  if (auth.source === "d1" && auth.orgId) {
+    const db = await getD1();
+    if (db) {
+      const result = await applyD1Ingest(db, auth.orgId, "events", payload);
+      return NextResponse.json({
+        ok: true,
+        kind: "events",
+        persisted: "d1",
+        orgSlug: auth.orgSlug,
+        receivedAt: new Date().toISOString(),
+        event: result?.data ?? payload,
+      });
+    }
+  }
+
+  const event = ingestServerEvent(auth.org, payload);
   return NextResponse.json({
     ok: true,
     kind: "events",
+    persisted: "demo",
     orgSlug: auth.org.workspace.slug,
     receivedAt: new Date().toISOString(),
     event,

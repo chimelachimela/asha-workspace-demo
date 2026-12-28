@@ -28,15 +28,20 @@ import {
 } from "lucide-react";
 import { STACK_LABELS } from "@/lib/agent-setup-kit";
 import {
-  createOrganization,
+  clearCloudWorkspace,
+  CLOUD_SYNC_EVENT,
+  createOrganizationAsync,
   DEMO_RESET_EVENT,
   DEMO_UPDATED_EVENT,
+  getCloudSyncState,
   loadDemoState,
   loadMultiOrgStore,
   OPEN_WORKSPACE_SETTINGS_EVENT,
   resetDemoState,
+  retryCloudSync,
   switchActiveOrg,
   updateWorkspaceConfig,
+  type CloudSyncState,
 } from "@/lib/demo-client-store";
 import type { TechStackPreset, UserRole, WorkspaceCurrency } from "@/lib/types";
 import { cn, isFullAccessRole, ROLE_META } from "@/lib/utils";
@@ -149,6 +154,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ]);
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
   const [newOrgOpen, setNewOrgOpen] = useState(false);
+  const [newOrgBusy, setNewOrgBusy] = useState(false);
+  const [newOrgError, setNewOrgError] = useState("");
+  const [syncState, setSyncState] = useState<CloudSyncState>("idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [logoError, setLogoError] = useState("");
   const [settingsForm, setSettingsForm] = useState<{
@@ -202,14 +210,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       );
     };
     const onOpenSettings = () => openBrandingSettings();
-    const id = window.setTimeout(syncOrgs, 0);
+    const onSyncState = () => setSyncState(getCloudSyncState());
+    const id = window.setTimeout(() => {
+      syncOrgs();
+      onSyncState();
+    }, 0);
     window.addEventListener(DEMO_RESET_EVENT, syncOrgs);
     window.addEventListener(DEMO_UPDATED_EVENT, syncOrgs);
+    window.addEventListener(CLOUD_SYNC_EVENT, onSyncState);
     window.addEventListener(OPEN_WORKSPACE_SETTINGS_EVENT, onOpenSettings);
     return () => {
       window.clearTimeout(id);
       window.removeEventListener(DEMO_RESET_EVENT, syncOrgs);
       window.removeEventListener(DEMO_UPDATED_EVENT, syncOrgs);
+      window.removeEventListener(CLOUD_SYNC_EVENT, onSyncState);
       window.removeEventListener(OPEN_WORKSPACE_SETTINGS_EVENT, onOpenSettings);
     };
   }, []);
@@ -257,6 +271,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
+    clearCloudWorkspace();
     setPreviewRole(null);
     router.replace("/login");
     router.refresh();
@@ -274,10 +289,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setDrawerOpen(false);
   };
 
-  const handleCreateOrg = (e: React.FormEvent) => {
+  const handleCreateOrg = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newOrgForm.name.trim()) return;
-    createOrganization(newOrgForm);
+    setNewOrgBusy(true);
+    setNewOrgError("");
+    const res = await createOrganizationAsync(newOrgForm);
+    setNewOrgBusy(false);
+    if (res.error) {
+      setNewOrgError(res.error);
+      return;
+    }
     setNewOrgOpen(false);
     setOrgMenuOpen(false);
     setDrawerOpen(false);
@@ -576,18 +598,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
 
-        <div className="flex items-center justify-between px-1.5 text-[10.5px] font-medium text-[var(--faint)]">
-          <span>Portfolio Demo · Sample Data</span>
-          <button
-            type="button"
-            onClick={handleResetDemo}
-            className="inline-flex items-center gap-1 font-semibold text-[var(--muted)] transition hover:text-[var(--ink)]"
-            title="Restore default sample data"
-          >
-            <RotateCcw className="h-3 w-3" />
-            {justReset ? "Reset!" : "Reset"}
-          </button>
-        </div>
+        {user?.isDemo === false ? (
+          <div className="flex items-center justify-between px-1.5 text-[10.5px] font-medium text-[var(--faint)]">
+            <span>Cloud Sync · D1</span>
+            {syncState === "error" ? (
+              <button
+                type="button"
+                onClick={() => void retryCloudSync()}
+                className="font-semibold text-[var(--danger)] hover:underline"
+              >
+                Sync failed · Retry
+              </button>
+            ) : (
+              <span className={syncState === "saving" ? "text-[var(--warn)]" : "text-[var(--ok)]"}>
+                {syncState === "saving" ? "Saving..." : "Synced"}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center justify-between px-1.5 text-[10.5px] font-medium text-[var(--faint)]">
+            <span>Portfolio Demo · Sample Data</span>
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              className="inline-flex items-center gap-1 font-semibold text-[var(--muted)] transition hover:text-[var(--ink)]"
+              title="Restore default sample data"
+            >
+              <RotateCcw className="h-3 w-3" />
+              {justReset ? "Reset!" : "Reset"}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -849,6 +890,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
 
+          {newOrgError && (
+            <p className="text-xs font-semibold text-[var(--danger)]">{newOrgError}</p>
+          )}
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -857,8 +902,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               Cancel
             </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
-              Create & Connect
+            <button
+              type="submit"
+              disabled={newOrgBusy}
+              className="asha-btn px-5 py-2 text-xs disabled:opacity-60"
+            >
+              {newOrgBusy ? "Creating..." : "Create & Connect"}
             </button>
           </div>
         </form>

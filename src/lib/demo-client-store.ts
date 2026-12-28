@@ -46,9 +46,125 @@ import { createId } from "./utils";
 
 const STORAGE_KEY_V2 = "asha_workspace_demo_v2";
 const STORAGE_KEY_V1 = "asha_workspace_demo_v1";
+const CLOUD_ACTIVE_ORG_KEY = "backdesk_active_org_id";
 export const DEMO_RESET_EVENT = "asha-demo-reset";
 export const DEMO_UPDATED_EVENT = "asha-demo-updated";
+export const CLOUD_SYNC_EVENT = "backdesk-cloud-sync";
 export const OPEN_WORKSPACE_SETTINGS_EVENT = "asha-open-workspace-settings";
+
+export type WorkspaceMode = "demo" | "cloud";
+export type CloudSyncState = "idle" | "saving" | "saved" | "error";
+
+let workspaceMode: WorkspaceMode = "demo";
+let cloudStore: MultiOrgStore | null = null;
+let cloudSyncState: CloudSyncState = "idle";
+let syncTimer: number | null = null;
+let pendingSyncOrg: OrgWorkspaceData | null = null;
+
+function emitCloudSync(state: CloudSyncState) {
+  cloudSyncState = state;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(CLOUD_SYNC_EVENT, { detail: { state } }));
+  }
+}
+
+export function getWorkspaceMode(): WorkspaceMode {
+  return workspaceMode;
+}
+
+export function getCloudSyncState(): CloudSyncState {
+  return cloudSyncState;
+}
+
+export function hydrateCloudWorkspace(orgs: OrgWorkspaceData[]): void {
+  workspaceMode = "cloud";
+  const remembered =
+    typeof window !== "undefined" ? window.sessionStorage.getItem(CLOUD_ACTIVE_ORG_KEY) : null;
+  const activeOrgId =
+    orgs.find((o) => o.workspace.id === remembered)?.workspace.id ||
+    orgs[0]?.workspace.id ||
+    "";
+  cloudStore = { activeOrgId, orgs };
+  emitCloudSync("saved");
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(DEMO_UPDATED_EVENT));
+    window.dispatchEvent(new CustomEvent(DEMO_RESET_EVENT));
+  }
+}
+
+export function clearCloudWorkspace(): void {
+  if (syncTimer !== null && typeof window !== "undefined") {
+    window.clearTimeout(syncTimer);
+    syncTimer = null;
+  }
+  pendingSyncOrg = null;
+  workspaceMode = "demo";
+  cloudStore = null;
+  emitCloudSync("idle");
+}
+
+async function flushCloudSync(org: OrgWorkspaceData): Promise<void> {
+  emitCloudSync("saving");
+  try {
+    const res = await fetch("/api/workspace/state", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ org }),
+    });
+    if (!res.ok) {
+      emitCloudSync("error");
+      return;
+    }
+    emitCloudSync("saved");
+  } catch {
+    emitCloudSync("error");
+  }
+}
+
+export async function retryCloudSync(): Promise<void> {
+  if (workspaceMode !== "cloud") return;
+  const target = pendingSyncOrg || (cloudStore ? loadDemoState() : null);
+  if (!target) return;
+  await flushCloudSync(target);
+}
+
+function scheduleCloudSave(org: OrgWorkspaceData): void {
+  if (typeof window === "undefined") return;
+  pendingSyncOrg = org;
+  emitCloudSync("saving");
+  if (syncTimer !== null) window.clearTimeout(syncTimer);
+  syncTimer = window.setTimeout(() => {
+    syncTimer = null;
+    const toSave = pendingSyncOrg;
+    if (toSave) void flushCloudSync(toSave);
+  }, 350);
+}
+
+export async function syncActiveOrgFromServer(orgId?: string): Promise<void> {
+  if (workspaceMode !== "cloud") return;
+  try {
+    const res = await fetch("/api/workspace/state", { cache: "no-store" });
+    if (!res.ok) return;
+    const json = (await res.json()) as { mode?: WorkspaceMode; orgs?: OrgWorkspaceData[] };
+    if (json.mode === "cloud" && Array.isArray(json.orgs)) {
+      const targetId =
+        orgId ||
+        cloudStore?.activeOrgId ||
+        json.orgs[0]?.workspace.id ||
+        "";
+      const activeOrgId = json.orgs.some((o) => o.workspace.id === targetId)
+        ? targetId
+        : json.orgs[0]?.workspace.id || "";
+      cloudStore = { activeOrgId, orgs: json.orgs };
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(DEMO_UPDATED_EVENT));
+      }
+      emitCloudSync("saved");
+    }
+  } catch {
+    emitCloudSync("error");
+  }
+}
 
 function isValidOrgData(raw: unknown): raw is DemoState {
   if (!raw || typeof raw !== "object") return false;
@@ -92,6 +208,9 @@ function normalizeOrg(raw: OrgWorkspaceData): OrgWorkspaceData {
 }
 
 export function loadMultiOrgStore(): MultiOrgStore {
+  if (workspaceMode === "cloud" && cloudStore && cloudStore.orgs.length > 0) {
+    return cloudStore;
+  }
   if (typeof window === "undefined") {
     return createMultiOrgSeed();
   }
@@ -137,6 +256,16 @@ export function loadMultiOrgStore(): MultiOrgStore {
 
 export function saveMultiOrgStore(store: MultiOrgStore): void {
   if (typeof window === "undefined") return;
+  if (workspaceMode === "cloud") {
+    cloudStore = store;
+    try {
+      window.sessionStorage.setItem(CLOUD_ACTIVE_ORG_KEY, store.activeOrgId);
+    } catch {
+      // ignore sessionStorage errors
+    }
+    window.dispatchEvent(new CustomEvent(DEMO_UPDATED_EVENT));
+    return;
+  }
   try {
     window.localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(store));
     window.dispatchEvent(new CustomEvent(DEMO_UPDATED_EVENT));
@@ -162,6 +291,9 @@ export function saveDemoState(state: DemoState): void {
     activeOrgId: store.activeOrgId,
     orgs,
   });
+  if (workspaceMode === "cloud") {
+    scheduleCloudSave(state);
+  }
 }
 
 export function resetDemoState(): DemoState {
@@ -202,6 +334,42 @@ export function createOrganization(input: {
   return created;
 }
 
+export async function createOrganizationAsync(input: {
+  name: string;
+  tagline?: string;
+  currency: WorkspaceCurrency;
+  stack: TechStackPreset;
+}): Promise<{ org?: OrgWorkspaceData; error?: string }> {
+  if (workspaceMode !== "cloud") {
+    return { org: createOrganization(input) };
+  }
+  try {
+    const res = await fetch("/api/workspace/orgs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const json = (await res.json().catch(() => ({}))) as {
+      org?: OrgWorkspaceData;
+      error?: string;
+    };
+    if (!res.ok || !json.org) {
+      return { error: json.error || "Could not create organization." };
+    }
+    const store = loadMultiOrgStore();
+    saveMultiOrgStore({
+      activeOrgId: json.org.workspace.id,
+      orgs: [...store.orgs, json.org],
+    });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(DEMO_RESET_EVENT));
+    }
+    return { org: json.org };
+  } catch {
+    return { error: "Network error while creating organization." };
+  }
+}
+
 export function updateWorkspaceConfig(patch: Partial<WorkspaceConfig>): WorkspaceConfig {
   const state = loadDemoState();
   const next: WorkspaceConfig = {
@@ -231,6 +399,35 @@ export function rotateIngestKey(): string {
     workspace: { ...state.workspace, ingestKey },
   });
   return ingestKey;
+}
+
+export async function rotateIngestKeyAsync(): Promise<string | null> {
+  if (workspaceMode !== "cloud") {
+    return rotateIngestKey();
+  }
+  const state = loadDemoState();
+  const res = await fetch("/api/workspace/rotate-key", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ orgId: state.workspace.id }),
+  });
+  if (!res.ok) return null;
+  const json = (await res.json().catch(() => ({}))) as { ingestKey?: string };
+  if (!json.ingestKey) return null;
+  if (cloudStore) {
+    cloudStore = {
+      ...cloudStore,
+      orgs: cloudStore.orgs.map((o) =>
+        o.workspace.id === state.workspace.id
+          ? { ...o, workspace: { ...o.workspace, ingestKey: json.ingestKey as string } }
+          : o
+      ),
+    };
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(DEMO_UPDATED_EVENT));
+    }
+  }
+  return json.ingestKey;
 }
 
 export function updateConnector(

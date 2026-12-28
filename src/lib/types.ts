@@ -27,6 +27,8 @@ export interface OrgConnector {
   status: ConnectorStatus;
   authType: "oauth" | "api_key" | "embed";
   config: Record<string, string>;
+  hasSecret?: boolean;
+  secretHint?: string;
   lastSyncedAt?: string;
 }
 

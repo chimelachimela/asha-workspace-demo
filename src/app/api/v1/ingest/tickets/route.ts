@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getD1 } from "@/lib/cf-env";
+import { applyD1Ingest } from "@/lib/d1-store";
 import { ingestServerTicket } from "@/lib/demo-server-store";
 import { authenticateIngestRequest } from "@/lib/ingest-auth";
 import type { SupportTicket, TaskPriority } from "@/lib/types";
@@ -14,7 +16,7 @@ export async function POST(req: NextRequest) {
     channel?: SupportTicket["channel"];
   };
 
-  const auth = authenticateIngestRequest(req, body.orgSlug);
+  const auth = await authenticateIngestRequest(req, body.orgSlug);
   if (!auth.ok || !auth.org) {
     return NextResponse.json({ ok: false, error: auth.error }, { status: 401 });
   }
@@ -34,19 +36,39 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const ticket = ingestServerTicket(auth.org, {
+  const payload = {
     customerName,
     customerEmail,
     subject,
     message,
     priority: body.priority,
     channel: body.channel,
-  });
+  };
 
+  if (auth.source === "d1" && auth.orgId) {
+    const db = await getD1();
+    if (db) {
+      const result = await applyD1Ingest(db, auth.orgId, "tickets", payload);
+      return NextResponse.json(
+        {
+          ok: true,
+          kind: "tickets",
+          persisted: "d1",
+          orgSlug: auth.orgSlug,
+          receivedAt: new Date().toISOString(),
+          ticket: result?.data ?? payload,
+        },
+        { status: 201 }
+      );
+    }
+  }
+
+  const ticket = ingestServerTicket(auth.org, payload);
   return NextResponse.json(
     {
       ok: true,
       kind: "tickets",
+      persisted: "demo",
       orgSlug: auth.org.workspace.slug,
       receivedAt: new Date().toISOString(),
       ticket,
