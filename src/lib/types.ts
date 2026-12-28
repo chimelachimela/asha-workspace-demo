@@ -2,10 +2,54 @@ export type UserRole = "founder" | "admin" | "ops_lead" | "member";
 
 export type WorkspaceCurrency = "NGN" | "USD" | "GBP" | "EUR";
 
+export type TechStackPreset =
+  | "nextjs"
+  | "react-vite"
+  | "node-express"
+  | "python-fastapi"
+  | "generic";
+
+export type ConnectorId =
+  | "github"
+  | "linear"
+  | "stripe"
+  | "paystack"
+  | "figma"
+  | "resend";
+
+export type ConnectorStatus = "connected" | "configured" | "not_connected";
+
+export interface OrgConnector {
+  id: ConnectorId;
+  name: string;
+  category: "Engineering" | "Payments" | "Design" | "Email";
+  description: string;
+  status: ConnectorStatus;
+  authType: "oauth" | "api_key" | "embed";
+  config: Record<string, string>;
+  lastSyncedAt?: string;
+}
+
+export type IngestKind = "events" | "tickets" | "metrics" | "payments";
+
+export interface IngestLogEntry {
+  id: string;
+  kind: IngestKind;
+  status: "ok" | "error";
+  summary: string;
+  payloadPreview: string;
+  receivedAt: string;
+}
+
 export interface WorkspaceConfig {
+  id: string;
+  slug: string;
   name: string;
   tagline: string;
   currency: WorkspaceCurrency;
+  stack: TechStackPreset;
+  ingestKey: string;
+  webhookSecret: string;
 }
 
 export interface IntegrationStatus {

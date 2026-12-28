@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Headphones,
   Mail,
+  Plug,
   Search,
   UserCog,
   Users,
@@ -27,6 +28,7 @@ const ITEMS = [
   { label: "Clients", href: "/clients", icon: Users, keywords: "crm whatsapp phone email", access: "clients" as const },
   { label: "Email", href: "/campaigns", icon: Mail, keywords: "marketing newsletter campaign", access: "email" as const },
   { label: "Team", href: "/team", icon: UserCog, keywords: "members invite department role reset code", access: "all" as const },
+  { label: "Connections", href: "/connections", icon: Plug, keywords: "plug ingest api github linear stripe paystack figma resend agent setup kit", access: "clients" as const },
 ];
 
 export function CommandPalette({

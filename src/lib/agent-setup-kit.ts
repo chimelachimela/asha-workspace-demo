@@ -1,0 +1,217 @@
+import type { OrgConnector, TechStackPreset } from "./types";
+
+export const STACK_LABELS: Record<TechStackPreset, string> = {
+  nextjs: "Next.js",
+  "react-vite": "React / Vite",
+  "node-express": "Node / Express",
+  "python-fastapi": "Python / FastAPI",
+  generic: "Generic cURL",
+};
+
+function buildSnippet(stack: TechStackPreset): string {
+  switch (stack) {
+    case "nextjs":
+      return `### Next.js (App Router) — Server & Client Helper
+
+Create \`lib/workspace.ts\` (never import your ingest key in client components):
+
+\`\`\`ts
+const BASE_URL = process.env.WORKSPACE_BASE_URL!;
+const ORG_SLUG = process.env.WORKSPACE_ORG_SLUG!;
+const INGEST_KEY = process.env.WORKSPACE_INGEST_KEY!;
+
+async function push(kind: "events" | "tickets" | "metrics" | "payments", body: Record<string, unknown>) {
+  await fetch(\`\${BASE_URL}/api/v1/ingest/\${kind}\`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-workspace-key": INGEST_KEY,
+      "x-workspace-org": ORG_SLUG,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+export const trackPageView = (path: string, feature: string, durationSeconds: number) =>
+  push("events", { path, feature, durationSeconds });
+
+export const forwardTicket = (ticket: {
+  customerName: string;
+  customerEmail: string;
+  subject: string;
+  message: string;
+  priority?: "low" | "medium" | "high" | "urgent";
+}) => push("tickets", { ...ticket, channel: "in_app" });
+\`\`\``;
+
+    case "react-vite":
+      return `### React / Vite — Proxy via Your Backend
+
+Send events from your SPA to your own backend route (e.g. \`/api/workspace-event\`), then forward server-side using \`WORKSPACE_INGEST_KEY\`:
+
+\`\`\`ts
+export function reportScreenTime(path: string, feature: string, durationSeconds: number) {
+  navigator.sendBeacon(
+    "/api/workspace-event",
+    new Blob([JSON.stringify({ path, feature, durationSeconds })], {
+      type: "application/json",
+    })
+  );
+}
+\`\`\`
+
+> Keep \`WORKSPACE_INGEST_KEY\` strictly on the server — never expose it in \`VITE_*\` client env vars.`;
+
+    case "node-express":
+      return `### Node / Express — Middleware & Ticket Forwarding
+
+\`\`\`js
+export async function pushWorkspaceEvent(kind, payload) {
+  const res = await fetch(\`\${process.env.WORKSPACE_BASE_URL}/api/v1/ingest/\${kind}\`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-workspace-key": process.env.WORKSPACE_INGEST_KEY,
+      "x-workspace-org": process.env.WORKSPACE_ORG_SLUG,
+    },
+    body: JSON.stringify(payload),
+  });
+  return res.json();
+}
+\`\`\``;
+
+    case "python-fastapi":
+      return `### Python / FastAPI — Async Ingest Client
+
+\`\`\`python
+import os
+import httpx
+
+async def push_workspace(kind: str, payload: dict):
+    url = f"{os.environ['WORKSPACE_BASE_URL']}/api/v1/ingest/{kind}"
+    headers = {
+        "x-workspace-key": os.environ["WORKSPACE_INGEST_KEY"],
+        "x-workspace-org": os.environ["WORKSPACE_ORG_SLUG"],
+    }
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        res = await client.post(url, json=payload, headers=headers)
+        res.raise_for_status()
+        return res.json()
+\`\`\``;
+
+    default:
+      return `### Generic HTTP / cURL
+
+Use any language or cron job to push JSON payloads to the 4 endpoints below with \`x-workspace-key\` and \`x-workspace-org\` headers.`;
+  }
+}
+
+export function generateConnectKitMarkdown(params: {
+  orgName: string;
+  orgSlug: string;
+  baseUrl: string;
+  stack: TechStackPreset;
+  connectors: OrgConnector[];
+}): string {
+  const { orgName, orgSlug, baseUrl, stack, connectors } = params;
+  const cleanBase = baseUrl.replace(/\/$/, "");
+
+  const connectorLines = connectors
+    .map((c) => {
+      const done = c.status === "connected";
+      return `- [${done ? "x" : " "}] **${c.name}** (${c.category}) — ${
+        done ? "Connected" : "Optional / not connected yet"
+      }`;
+    })
+    .join("\n");
+
+  return `# WORKSPACE_CONNECT.md — ${orgName}
+
+> Hand this file to your coding agent (Antigravity, Cursor, Claude Code, Codex) to connect **${orgName}**'s codebase to this workspace.
+> **Works with any backend or database** (Supabase, Firebase, Postgres, MongoDB, Rails, FastAPI, Node, custom).
+
+## 1. Environment Variables (Never Commit Secrets)
+
+Add these to your app's server-side environment (e.g. \`.env.local\`, Cloudflare Secrets, Vercel Env):
+
+\`\`\`env
+WORKSPACE_BASE_URL=${cleanBase}
+WORKSPACE_ORG_SLUG=${orgSlug}
+WORKSPACE_INGEST_KEY=wk_your_scoped_key_from_connections_page
+\`\`\`
+
+## 2. Universal Push Ingest Contracts
+
+All 4 endpoints accept \`POST\` with JSON and authenticate via \`x-workspace-key\` (or \`Authorization: Bearer <key>\`).
+
+### Page & Feature Analytics — \`POST /api/v1/ingest/events\`
+\`\`\`json
+{
+  "path": "/editor",
+  "feature": "Canvas Editor",
+  "durationSeconds": 180
+}
+\`\`\`
+
+### Support Tickets — \`POST /api/v1/ingest/tickets\`
+\`\`\`json
+{
+  "customerName": "Adaeze",
+  "customerEmail": "user@example.com",
+  "subject": "Export stalled on Safari",
+  "priority": "high",
+  "channel": "in_app",
+  "message": "Full customer message goes here."
+}
+\`\`\`
+
+### Product KPIs & Storage — \`POST /api/v1/ingest/metrics\`
+\`\`\`json
+{
+  "totalUsers": 142,
+  "activeUsers": 89,
+  "totalProjects": 310,
+  "storageUsedBytes": 4200000000,
+  "storageFiles": 1240
+}
+\`\`\`
+
+### Revenue & Payments — \`POST /api/v1/ingest/payments\`
+\`\`\`json
+{
+  "reference": "PAY_123456",
+  "amount": 25000,
+  "currency": "NGN",
+  "customerName": "Studio Customer",
+  "customerEmail": "billing@example.com",
+  "channel": "stripe",
+  "status": "success"
+}
+\`\`\`
+
+## 3. Stack Setup (${STACK_LABELS[stack]})
+
+${buildSnippet(stack)}
+
+## 4. Connector Checklist for ${orgName}
+
+${connectorLines}
+
+## 5. Verify Connection
+
+Run this command after wiring your env vars (expected response: \`{"ok":true,...}\`):
+
+\`\`\`bash
+curl -X POST "${cleanBase}/api/v1/ingest/events" \\
+  -H "Content-Type: application/json" \\
+  -H "x-workspace-key: $WORKSPACE_INGEST_KEY" \\
+  -H "x-workspace-org: ${orgSlug}" \\
+  -d '{"path":"/health-check","feature":"Setup Ping","durationSeconds":12}'
+\`\`\`
+
+Once verified, live traffic and tickets appear automatically in Overview, Support, and Finance.`;
+}
+
+export function generateShortAgentPrompt(orgName: string, kitUrl: string): string {
+  return `Read ${kitUrl} and wire up our codebase to push page/feature analytics events, support tickets, metrics snapshots, and payment webhooks into the "${orgName}" workspace. Put secrets in server-side env vars only (never commit keys), then run the verification curl ping and report the result.`;
+}

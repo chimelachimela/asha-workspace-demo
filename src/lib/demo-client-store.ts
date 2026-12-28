@@ -1,48 +1,55 @@
 "use client";
 
 import {
-  createDemoSeed,
+  createBlankOrgData,
+  createConnectorCatalog,
+  createMultiOrgSeed,
   deriveCampaignSegments,
   deriveFinanceData,
   deriveOverviewData,
   deriveTeamWithCounts,
+  generateDemoKey,
+  slugifyOrgName,
   type DemoState,
   type GitHubFeedItem,
+  type MultiOrgStore,
+  type OrgWorkspaceData,
 } from "./demo-seed";
 import type {
   BudgetItem,
   CampaignSegment,
   ClientRecord,
   ClientSegment,
+  ConnectorId,
   Department,
   DocFolder,
   EmailCampaign,
   ExpenseItem,
+  IngestKind,
+  OrgConnector,
+  PaystackTransaction,
   SupportTicket,
   TaskItem,
   TaskPriority,
   TaskStatus,
   TeamDocument,
   TeamMember,
+  TechStackPreset,
   TicketMessage,
   TicketStatus,
   UserRole,
   WorkspaceConfig,
+  WorkspaceCurrency,
   WorkReport,
 } from "./types";
 import { createId } from "./utils";
 
-const STORAGE_KEY = "asha_workspace_demo_v1";
+const STORAGE_KEY_V2 = "asha_workspace_demo_v2";
+const STORAGE_KEY_V1 = "asha_workspace_demo_v1";
 export const DEMO_RESET_EVENT = "asha-demo-reset";
 export const DEMO_UPDATED_EVENT = "asha-demo-updated";
 
-const DEFAULT_WORKSPACE: WorkspaceConfig = {
-  name: "Asha",
-  tagline: "Product Operations",
-  currency: "NGN",
-};
-
-function isValidState(raw: unknown): raw is DemoState {
+function isValidOrgData(raw: unknown): raw is DemoState {
   if (!raw || typeof raw !== "object") return false;
   const candidate = raw as Partial<DemoState>;
   return (
@@ -62,57 +69,269 @@ function isValidState(raw: unknown): raw is DemoState {
   );
 }
 
-export function loadDemoState(): DemoState {
+function normalizeOrg(raw: OrgWorkspaceData): OrgWorkspaceData {
+  const name = raw.workspace?.name?.trim() || "Asha";
+  const slug = raw.workspace?.slug?.trim() || slugifyOrgName(name);
+  const workspace: WorkspaceConfig = {
+    id: raw.workspace?.id || (slug === "asha" ? "org_asha" : `org_${slug}`),
+    slug: slug === "asha" ? "asha-studio" : slug,
+    name,
+    tagline: raw.workspace?.tagline || "Product Operations",
+    currency: raw.workspace?.currency || "NGN",
+    stack: raw.workspace?.stack || "nextjs",
+    ingestKey: raw.workspace?.ingestKey || "wk_demo_asha_studio_9f4e2a1b",
+    webhookSecret: raw.workspace?.webhookSecret || "whsec_demo_asha_7c8d3f1e",
+  };
+  const connectors =
+    Array.isArray(raw.connectors) && raw.connectors.length > 0
+      ? raw.connectors
+      : createConnectorCatalog(["github", "paystack", "figma", "resend"], new Date().toISOString());
+  const ingestLog = Array.isArray(raw.ingestLog) ? raw.ingestLog : [];
+  return { ...raw, workspace, connectors, ingestLog };
+}
+
+export function loadMultiOrgStore(): MultiOrgStore {
   if (typeof window === "undefined") {
-    return createDemoSeed();
+    return createMultiOrgSeed();
   }
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored) as unknown;
-      if (isValidState(parsed)) {
-        if (!parsed.workspace?.name) {
-          return { ...parsed, workspace: { ...DEFAULT_WORKSPACE } };
+    const v2 = window.localStorage.getItem(STORAGE_KEY_V2);
+    if (v2) {
+      const parsed = JSON.parse(v2) as Partial<MultiOrgStore>;
+      if (parsed && Array.isArray(parsed.orgs) && parsed.orgs.length > 0) {
+        const orgs = parsed.orgs.filter(isValidOrgData).map(normalizeOrg);
+        if (orgs.length > 0) {
+          const activeOrgId = orgs.some((o) => o.workspace.id === parsed.activeOrgId)
+            ? (parsed.activeOrgId as string)
+            : orgs[0].workspace.id;
+          return { activeOrgId, orgs };
         }
-        return parsed;
+      }
+    }
+
+    // Graceful migration from v1 single-org storage
+    const v1 = window.localStorage.getItem(STORAGE_KEY_V1);
+    if (v1) {
+      const parsedV1 = JSON.parse(v1) as unknown;
+      if (isValidOrgData(parsedV1)) {
+        const migrated = normalizeOrg(parsedV1);
+        const seed = createMultiOrgSeed();
+        const starter = seed.orgs.find((o) => o.workspace.id === "org_starter");
+        const nextStore: MultiOrgStore = {
+          activeOrgId: migrated.workspace.id,
+          orgs: starter ? [migrated, starter] : [migrated],
+        };
+        saveMultiOrgStore(nextStore);
+        return nextStore;
       }
     }
   } catch {
     // ignore corrupted localStorage
   }
-  const fresh = createDemoSeed();
-  saveDemoState(fresh);
+
+  const fresh = createMultiOrgSeed();
+  saveMultiOrgStore(fresh);
   return fresh;
 }
 
-export function saveDemoState(state: DemoState): void {
+export function saveMultiOrgStore(store: MultiOrgStore): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(store));
     window.dispatchEvent(new CustomEvent(DEMO_UPDATED_EVENT));
   } catch {
     // ignore quota errors
   }
 }
 
+export function loadDemoState(): DemoState {
+  const store = loadMultiOrgStore();
+  return store.orgs.find((o) => o.workspace.id === store.activeOrgId) || store.orgs[0];
+}
+
+export function saveDemoState(state: DemoState): void {
+  if (typeof window === "undefined") return;
+  const store = loadMultiOrgStore();
+  const idx = store.orgs.findIndex((o) => o.workspace.id === state.workspace.id);
+  const orgs =
+    idx >= 0
+      ? store.orgs.map((o, i) => (i === idx ? state : o))
+      : [...store.orgs, state];
+  saveMultiOrgStore({
+    activeOrgId: store.activeOrgId,
+    orgs,
+  });
+}
+
 export function resetDemoState(): DemoState {
-  const fresh = createDemoSeed();
-  saveDemoState(fresh);
+  const fresh = createMultiOrgSeed();
+  saveMultiOrgStore(fresh);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(DEMO_RESET_EVENT));
   }
-  return fresh;
+  return fresh.orgs[0];
+}
+
+export function switchActiveOrg(orgId: string): OrgWorkspaceData | null {
+  const store = loadMultiOrgStore();
+  const target = store.orgs.find((o) => o.workspace.id === orgId);
+  if (!target) return null;
+  saveMultiOrgStore({ ...store, activeOrgId: target.workspace.id });
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(DEMO_RESET_EVENT));
+  }
+  return target;
+}
+
+export function createOrganization(input: {
+  name: string;
+  tagline?: string;
+  currency: WorkspaceCurrency;
+  stack: TechStackPreset;
+}): OrgWorkspaceData {
+  const store = loadMultiOrgStore();
+  const created = createBlankOrgData(input);
+  saveMultiOrgStore({
+    activeOrgId: created.workspace.id,
+    orgs: [...store.orgs, created],
+  });
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(DEMO_RESET_EVENT));
+  }
+  return created;
 }
 
 export function updateWorkspaceConfig(patch: Partial<WorkspaceConfig>): WorkspaceConfig {
   const state = loadDemoState();
   const next: WorkspaceConfig = {
+    ...state.workspace,
     name: patch.name !== undefined ? patch.name.trim() || "Workspace" : state.workspace.name,
     tagline: patch.tagline !== undefined ? patch.tagline.trim() : state.workspace.tagline,
     currency: patch.currency ?? state.workspace.currency,
+    stack: patch.stack ?? state.workspace.stack,
   };
   saveDemoState({ ...state, workspace: next });
   return next;
+}
+
+export function rotateIngestKey(): string {
+  const state = loadDemoState();
+  const ingestKey = generateDemoKey("wk_demo");
+  saveDemoState({
+    ...state,
+    workspace: { ...state.workspace, ingestKey },
+  });
+  return ingestKey;
+}
+
+export function updateConnector(
+  id: ConnectorId,
+  patch: Partial<Pick<OrgConnector, "status" | "config" | "lastSyncedAt">>
+): void {
+  const state = loadDemoState();
+  const connectors = state.connectors.map((c) => {
+    if (c.id !== id) return c;
+    return {
+      ...c,
+      status: patch.status ?? c.status,
+      config: patch.config ?? c.config,
+      lastSyncedAt:
+        patch.lastSyncedAt !== undefined
+          ? patch.lastSyncedAt
+          : patch.status === "connected"
+            ? new Date().toISOString()
+            : c.lastSyncedAt,
+    };
+  });
+  saveDemoState({ ...state, connectors });
+}
+
+export function recordIngestResult(
+  kind: IngestKind,
+  payload: Record<string, unknown>,
+  summary: string
+): void {
+  const state = loadDemoState();
+  const now = new Date().toISOString();
+  const next: OrgWorkspaceData = {
+    ...state,
+    ingestLog: [
+      {
+        id: createId("ing"),
+        kind,
+        status: "ok" as const,
+        summary,
+        payloadPreview: JSON.stringify(payload).slice(0, 140),
+        receivedAt: now,
+      },
+      ...state.ingestLog,
+    ].slice(0, 20),
+  };
+
+  if (kind === "events") {
+    const path = String(payload.path || "/ping");
+    const feature = String(payload.feature || "Test Event");
+    const dur = Math.max(1, Number(payload.durationSeconds || 60));
+    const idx = next.appPages.findIndex((p) => p.path === path);
+    if (idx >= 0) {
+      const prev = next.appPages[idx];
+      const visits = prev.visits + 1;
+      const avgSeconds = Math.round((prev.avgSeconds * prev.visits + dur) / visits);
+      next.appPages = next.appPages.map((p, i) =>
+        i === idx ? { ...prev, feature, visits, avgSeconds } : p
+      );
+    } else {
+      next.appPages = [{ path, feature, visits: 1, avgSeconds: dur }, ...next.appPages];
+    }
+  } else if (kind === "tickets") {
+    const ticket: SupportTicket = {
+      id: createId("tkt"),
+      ticketCode: `${state.workspace.slug.slice(0, 4).toUpperCase()}-${101 + state.tickets.length}`,
+      customerName: String(payload.customerName || "Test Customer"),
+      customerEmail: String(payload.customerEmail || "customer@example.studio"),
+      subject: String(payload.subject || "Webhook test ticket"),
+      channel: "api",
+      status: "open",
+      priority: (String(payload.priority || "medium") as TaskPriority),
+      assigneeName: "Unassigned",
+      messages: [
+        {
+          id: createId("msg"),
+          sender: "customer",
+          authorName: String(payload.customerName || "Test Customer"),
+          body: String(payload.message || "Sent via Universal Push Ingest test ping."),
+          createdAt: now,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+    next.tickets = [ticket, ...next.tickets];
+  } else if (kind === "metrics") {
+    const bytes = Number(payload.storageUsedBytes);
+    const files = Number(payload.storageFiles);
+    next.mediaStorage = {
+      ...next.mediaStorage,
+      usedBytes: Number.isFinite(bytes) && bytes >= 0 ? bytes : next.mediaStorage.usedBytes,
+      totalFiles: Number.isFinite(files) && files >= 0 ? files : next.mediaStorage.totalFiles,
+    };
+  } else if (kind === "payments") {
+    const ref = String(payload.reference || `PING_${Date.now().toString(36).toUpperCase()}`);
+    const tx: PaystackTransaction = {
+      id: ref,
+      reference: ref,
+      amount: Math.max(0, Number(payload.amount) || 0),
+      currency: String(payload.currency || state.workspace.currency),
+      status: String(payload.status || "success"),
+      customerName: String(payload.customerName || "Test Buyer"),
+      customerEmail: String(payload.customerEmail || "buyer@example.studio"),
+      channel: String(payload.channel || "stripe"),
+      paidAt: now,
+    };
+    next.transactions = [tx, ...next.transactions];
+  }
+
+  saveDemoState(next);
 }
 
 export function deleteReport(id: string): void {

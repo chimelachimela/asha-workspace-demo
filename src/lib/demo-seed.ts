@@ -5,14 +5,18 @@ import type {
   Department,
   EmailCampaign,
   ExpenseItem,
+  IngestLogEntry,
+  OrgConnector,
   OverviewResponse,
   PaystackTransaction,
   SupportTicket,
   TaskItem,
   TeamDocument,
   TeamMember,
+  TechStackPreset,
   UserRole,
   WorkspaceConfig,
+  WorkspaceCurrency,
   WorkReport,
 } from "./types";
 
@@ -29,8 +33,10 @@ export interface GitHubFeedItem {
   updatedAt: string;
 }
 
-export interface DemoState {
+export interface OrgWorkspaceData {
   workspace: WorkspaceConfig;
+  connectors: OrgConnector[];
+  ingestLog: IngestLogEntry[];
   teamMembers: TeamMember[];
   tasks: TaskItem[];
   githubItems: GitHubFeedItem[];
@@ -49,6 +55,99 @@ export interface DemoState {
     quotaBytes: number;
     breakdown: { type: string; count: number; bytes: number }[];
   };
+}
+
+export type DemoState = OrgWorkspaceData;
+
+export interface MultiOrgStore {
+  activeOrgId: string;
+  orgs: OrgWorkspaceData[];
+}
+
+export function createConnectorCatalog(connectedIds: string[] = [], nowIso?: string): OrgConnector[] {
+  const catalog: Array<Omit<OrgConnector, "status" | "config" | "lastSyncedAt">> = [
+    {
+      id: "github",
+      name: "GitHub",
+      category: "Engineering",
+      description: "Sync pull requests, open issues, and create issues from Tasks.",
+      authType: "oauth",
+    },
+    {
+      id: "linear",
+      name: "Linear",
+      category: "Engineering",
+      description: "Pull sprint issues, priorities, and cycle progress into Tasks.",
+      authType: "api_key",
+    },
+    {
+      id: "stripe",
+      name: "Stripe",
+      category: "Payments",
+      description: "Stream global subscriptions, invoices, and MRR into Finance.",
+      authType: "api_key",
+    },
+    {
+      id: "paystack",
+      name: "Paystack",
+      category: "Payments",
+      description: "Receive NGN/GHS/KES plan payments and transfers in real time.",
+      authType: "api_key",
+    },
+    {
+      id: "figma",
+      name: "Figma",
+      category: "Design",
+      description: "Embed live design frames inside Tasks and Docs specs.",
+      authType: "embed",
+    },
+    {
+      id: "resend",
+      name: "Resend",
+      category: "Email",
+      description: "Send segmented campaigns and lifecycle emails from Email Studio.",
+      authType: "api_key",
+    },
+  ];
+
+  return catalog.map((item): OrgConnector => {
+    const isConnected = connectedIds.includes(item.id);
+    const config: Record<string, string> = isConnected
+      ? item.id === "github"
+        ? { repos: "asha-studio/studio-app, asha-studio/workspace-demo" }
+        : item.id === "paystack"
+          ? { mode: "demo-live", currency: "NGN" }
+          : item.id === "figma"
+            ? { team: "Asha Design" }
+            : item.id === "resend"
+              ? { fromEmail: "updates@asha-demo.studio" }
+              : {}
+      : {};
+    return {
+      ...item,
+      status: isConnected ? "connected" : "not_connected",
+      config,
+      lastSyncedAt: isConnected ? nowIso : undefined,
+    };
+  });
+}
+
+export function slugifyOrgName(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "workspace"
+  );
+}
+
+export function generateDemoKey(prefix: string): string {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let body = "";
+  for (let i = 0; i < 20; i++) {
+    body += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `${prefix}_${body}`;
 }
 
 export interface FinancePayload {
@@ -1264,12 +1363,37 @@ Keep first response under 2 hours for VIP Studio Annual creators.
   ];
 
   const gb = 1024 * 1024 * 1024;
+  const nowIso = new Date(nowMs).toISOString();
   return {
     workspace: {
+      id: "org_asha",
+      slug: "asha-studio",
       name: "Asha",
       tagline: "Product Operations",
       currency: "NGN",
+      stack: "nextjs",
+      ingestKey: "wk_demo_asha_studio_9f4e2a1b",
+      webhookSecret: "whsec_demo_asha_7c8d3f1e",
     },
+    connectors: createConnectorCatalog(["github", "paystack", "figma", "resend"], nowIso),
+    ingestLog: [
+      {
+        id: "ing_1",
+        kind: "events",
+        status: "ok",
+        summary: "POST /api/v1/ingest/events · /editor (412s)",
+        payloadPreview: '{"path":"/editor","feature":"Canvas & timeline editor","durationSeconds":412}',
+        receivedAt: isoAgo(nowMs, 18 * 60 * 1000),
+      },
+      {
+        id: "ing_2",
+        kind: "tickets",
+        status: "ok",
+        summary: "POST /api/v1/ingest/tickets · ASHA-104",
+        payloadPreview: '{"subject":"4K export bitrate option missing","priority":"urgent"}',
+        receivedAt: isoAgo(nowMs, 3 * HOUR),
+      },
+    ],
     teamMembers,
     tasks,
     githubItems,
@@ -1391,4 +1515,113 @@ export function deriveTeamWithCounts(state: DemoState): TeamMember[] {
     ...m,
     openTasksCount: taskCounts[m.email.toLowerCase()] ?? 0,
   }));
+}
+
+export function createBlankOrgData(
+  input: {
+    id?: string;
+    name: string;
+    tagline?: string;
+    currency: WorkspaceCurrency;
+    stack: TechStackPreset;
+    founderName?: string;
+    founderEmail?: string;
+  },
+  nowMs = Date.now()
+): OrgWorkspaceData {
+  const cleanName = input.name.trim() || "New Product";
+  const slug = slugifyOrgName(cleanName);
+  const id = input.id || `org_${slug}_${Math.random().toString(36).slice(2, 6)}`;
+  const nowIso = new Date(nowMs).toISOString();
+  const founderName = input.founderName?.trim() || "Adaeze Okafor";
+  const founderEmail = input.founderEmail?.trim() || `founder@${slug}.studio`;
+  const gb = 1024 * 1024 * 1024;
+
+  return {
+    workspace: {
+      id,
+      slug,
+      name: cleanName,
+      tagline: input.tagline?.trim() || "Plug-and-play product workspace",
+      currency: input.currency,
+      stack: input.stack,
+      ingestKey:
+        id === "org_starter"
+          ? "wk_demo_starter_app_3a7c9d2e"
+          : generateDemoKey("wk_demo"),
+      webhookSecret:
+        id === "org_starter"
+          ? "whsec_demo_starter_4b8e1f0a"
+          : generateDemoKey("whsec_demo"),
+    },
+    connectors: createConnectorCatalog([], nowIso),
+    ingestLog: [],
+    teamMembers: [
+      {
+        id: `mem_${slug}_founder`,
+        fullName: founderName,
+        email: founderEmail,
+        title: "Founder",
+        department: "Executive",
+        secondaryDepartments: ["Product", "Engineering"],
+        role: "founder",
+        status: "active",
+        hasPassword: true,
+        createdAt: nowIso,
+      },
+    ],
+    tasks: [
+      {
+        id: `task_${slug}_connect`,
+        title: `Connect ${cleanName} codebase with WORKSPACE_CONNECT.md`,
+        description:
+          "Open Connections, copy the agent setup prompt, and wire up page events and support ticket forwarding.",
+        status: "todo",
+        priority: "high",
+        assigneeName: founderName,
+        assigneeEmail: founderEmail,
+        dueDate: new Date(nowMs + 2 * DAY).toISOString().slice(0, 10),
+        moduleTag: "Onboarding",
+        sprint: "Day 1 Setup",
+        department: "Engineering",
+        progress: 0,
+        blockedByTaskId: null,
+        createdAt: nowIso,
+      },
+    ],
+    githubItems: [],
+    reports: [],
+    documents: [],
+    clients: [],
+    transactions: [],
+    expenses: [],
+    budgets: [],
+    tickets: [],
+    campaigns: [],
+    appPages: [],
+    mediaStorage: {
+      totalFiles: 0,
+      usedBytes: 0,
+      quotaBytes: 20 * gb,
+      breakdown: [],
+    },
+  };
+}
+
+export function createMultiOrgSeed(nowMs = Date.now()): MultiOrgStore {
+  const asha = createDemoSeed(nowMs);
+  const starter = createBlankOrgData(
+    {
+      id: "org_starter",
+      name: "Starter Product",
+      tagline: "Day 1 blank SaaS workspace",
+      currency: "USD",
+      stack: "nextjs",
+    },
+    nowMs
+  );
+  return {
+    activeOrgId: asha.workspace.id,
+    orgs: [asha, starter],
+  };
 }

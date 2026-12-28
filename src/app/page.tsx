@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, RefreshCw, Settings2 } from "lucide-react";
+import { ArrowUpRight, Plug, RefreshCw, Settings2 } from "lucide-react";
 import {
   DEMO_RESET_EVENT,
   DEMO_UPDATED_EVENT,
@@ -32,19 +32,17 @@ function formatDuration(seconds: number): string {
 
 export default function OverviewPage() {
   const [data, setData] = useState<OverviewResponse | null>(null);
-  const [workspace, setWorkspace] = useState<WorkspaceConfig>({
-    name: "Asha",
-    tagline: "Product Operations",
-    currency: "NGN",
-  });
+  const [workspace, setWorkspace] = useState<WorkspaceConfig | null>(null);
+  const [hasUrgentTicket, setHasUrgentTicket] = useState(false);
+  const [hasBlockedTask, setHasBlockedTask] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<MetricKey[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsForm, setSettingsForm] = useState<WorkspaceConfig>({
-    name: "Asha",
-    tagline: "Product Operations",
-    currency: "NGN",
+  const [settingsForm, setSettingsForm] = useState({
+    name: "",
+    tagline: "",
+    currency: "NGN" as WorkspaceCurrency,
   });
 
   const load = useCallback(async (isRefresh = false) => {
@@ -54,6 +52,19 @@ export default function OverviewPage() {
       const state = loadDemoState();
       setWorkspace(state.workspace);
       setData(getOverviewData(state));
+
+      const taskMap = new Map(state.tasks.map((t) => [t.id, t]));
+      setHasBlockedTask(
+        state.tasks.some(
+          (t) =>
+            t.status !== "done" &&
+            t.blockedByTaskId &&
+            taskMap.get(t.blockedByTaskId)?.status !== "done"
+        )
+      );
+      setHasUrgentTicket(
+        state.tickets.some((t) => t.status !== "resolved" && t.priority === "urgent")
+      );
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -85,7 +96,12 @@ export default function OverviewPage() {
   };
 
   const openSettings = () => {
-    setSettingsForm({ ...workspace });
+    if (!workspace) return;
+    setSettingsForm({
+      name: workspace.name,
+      tagline: workspace.tagline,
+      currency: workspace.currency,
+    });
     setSettingsOpen(true);
   };
 
@@ -97,7 +113,7 @@ export default function OverviewPage() {
     setSettingsOpen(false);
   };
 
-  if (loading) {
+  if (loading || !data || !workspace) {
     return (
       <div className="space-y-6">
         <div className="h-9 w-48 animate-pulse rounded-full bg-[var(--brand-soft)]" />
@@ -107,17 +123,6 @@ export default function OverviewPage() {
             <div key={i} className="h-14 animate-pulse rounded-2xl bg-[var(--brand-soft)]" />
           ))}
         </div>
-      </div>
-    );
-  }
-
-  if (!data) {
-    return (
-      <div className="asha-card p-10 text-center">
-        <p className="text-sm font-semibold text-[var(--ink)]">Could not load demo metrics.</p>
-        <button onClick={() => load(true)} className="asha-btn mt-4 px-5 py-2.5 text-xs">
-          Retry
-        </button>
       </div>
     );
   }
@@ -152,7 +157,7 @@ export default function OverviewPage() {
       label: "Projects",
       value: kpis.totalProjects.toLocaleString(),
       sub: `Created in ${workspace.name}`,
-      detail: "Total active workspaces across sample client accounts",
+      detail: "Total active workspaces across client accounts",
       badge: "Demo",
     },
     imagekit: {
@@ -161,13 +166,13 @@ export default function OverviewPage() {
       sub: `${kpis.imageKitFiles.toLocaleString()} files of ${formatBytes(kpis.imageKitQuotaBytes)}`,
       detail: `${kpis.imageKitUsagePercent}% of reference 20 GB storage tier used`,
       badge: "Demo",
-      pct: Math.max(kpis.imageKitUsagePercent, 2),
+      pct: Math.max(kpis.imageKitUsagePercent, kpis.imageKitFiles > 0 ? 2 : 0),
     },
     finance: {
       label: "Revenue",
       value: formatCurrency(kpis.grossRevenue, currency),
       sub: `Spend ${formatCurrency(kpis.monthlyExpenses, currency)}`,
-      detail: `Net ${formatCurrency(kpis.netCashflow, currency)} · Sample Plan Payments`,
+      detail: `Net ${formatCurrency(kpis.netCashflow, currency)} · Plan Payments`,
       badge: "Demo",
       href: "/finance",
     },
@@ -177,15 +182,40 @@ export default function OverviewPage() {
   const visibleKeys = isAll ? METRIC_KEYS : selectedKeys;
 
   return (
-    <div className="space-y-10">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+    <div className="space-y-8">
+      {/* Top Heading + Sabigo Open-Queue Pulse Strip (Zeigarnik + Proximity + Squint Test) */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-2">
           <h1 className="text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl">
             Today at {workspace.name}
           </h1>
-          {workspace.tagline && (
-            <p className="mt-1 text-xs font-medium text-[var(--muted)]">{workspace.tagline}</p>
-          )}
+
+          {/* Quiet 1-line pulse strip directly under heading — zero scrolling needed */}
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--muted)]">
+            <Link
+              href="/tasks"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--panel)]/80 px-2.5 py-1 transition hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
+            >
+              {hasBlockedTask && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--danger)]" title="Blocked task waiting" />
+              )}
+              <span className="font-bold text-[var(--ink)] tabular-nums">{kpis.activeTasks}</span>
+              open {kpis.activeTasks === 1 ? "task" : "tasks"}
+            </Link>
+            <Link
+              href="/support"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--panel)]/80 px-2.5 py-1 transition hover:border-[var(--border-strong)] hover:text-[var(--ink)]"
+            >
+              {hasUrgentTicket && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--danger)]" title="Urgent ticket open" />
+              )}
+              <span className="font-bold text-[var(--ink)] tabular-nums">{kpis.openTickets}</span>
+              open {kpis.openTickets === 1 ? "ticket" : "tickets"}
+            </Link>
+            {workspace.tagline && (
+              <span className="hidden text-[var(--faint)] sm:inline">· {workspace.tagline}</span>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -238,6 +268,7 @@ export default function OverviewPage() {
         </div>
       </div>
 
+      {/* 4 Primary KPI Cards */}
       <section
         className={
           visibleKeys.length === 1
@@ -285,6 +316,7 @@ export default function OverviewPage() {
         })}
       </section>
 
+      {/* Product Analytics Pages & Time Spent */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -293,39 +325,40 @@ export default function OverviewPage() {
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted)]">
               {appAnalytics.totalAppVisits > 0
-                ? `${appAnalytics.totalAppVisits.toLocaleString()} visits · Avg ${formatDuration(appAnalytics.avgTimeSpentSeconds)} per page · Sample product telemetry`
-                : `Sample product telemetry across ${workspace.name} routes.`}
+                ? `${appAnalytics.totalAppVisits.toLocaleString()} visits · Avg ${formatDuration(appAnalytics.avgTimeSpentSeconds)} per page`
+                : `No page events received yet for ${workspace.name}.`}
             </p>
           </div>
+          {appAnalytics.appPages.length === 0 && (
+            <Link href="/connections" className="asha-btn px-4 py-2 text-xs">
+              <Plug className="h-3.5 w-3.5" />
+              Open Connections & Agent Setup Kit
+            </Link>
+          )}
         </div>
 
         <div className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
-          {appAnalytics.appPages.map((pg) => (
-            <div key={pg.path} className="flex items-center justify-between py-3.5 text-sm">
-              <div className="min-w-0">
-                <p className="truncate font-mono text-xs font-bold text-[var(--ink)]">{pg.path}</p>
-                <p className="text-xs text-[var(--muted)]">{pg.feature}</p>
+          {appAnalytics.appPages.length > 0 ? (
+            appAnalytics.appPages.map((pg) => (
+              <div key={pg.path} className="flex items-center justify-between py-3.5 text-sm">
+                <div className="min-w-0">
+                  <p className="truncate font-mono text-xs font-bold text-[var(--ink)]">{pg.path}</p>
+                  <p className="text-xs text-[var(--muted)]">{pg.feature}</p>
+                </div>
+                <div className="flex items-center gap-6 text-xs tabular-nums">
+                  <span className="text-[var(--muted)]">{pg.visits.toLocaleString()} visits</span>
+                  <span className="font-bold text-[var(--ink)]">
+                    {formatDuration(pg.avgSeconds)}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-6 text-xs tabular-nums">
-                <span className="text-[var(--muted)]">{pg.visits.toLocaleString()} visits</span>
-                <span className="font-bold text-[var(--ink)]">
-                  {formatDuration(pg.avgSeconds)}
-                </span>
-              </div>
+            ))
+          ) : (
+            <div className="py-8 text-sm text-[var(--muted)]">
+              Connect your app with <code className="rounded bg-[var(--brand-soft)] px-1.5 py-0.5 text-xs">POST /api/v1/ingest/events</code> or hand <code className="rounded bg-[var(--brand-soft)] px-1.5 py-0.5 text-xs">WORKSPACE_CONNECT.md</code> to your coding agent to see real route telemetry here.
             </div>
-          ))}
+          )}
         </div>
-      </section>
-
-      <section className="flex flex-wrap gap-6 text-xs font-semibold text-[var(--muted)]">
-        <Link href="/tasks" className="transition hover:text-[var(--ink)]">
-          Open tasks:{" "}
-          <span className="font-bold text-[var(--ink)] tabular-nums">{kpis.activeTasks}</span>
-        </Link>
-        <Link href="/support" className="transition hover:text-[var(--ink)]">
-          Open tickets:{" "}
-          <span className="font-bold text-[var(--ink)] tabular-nums">{kpis.openTickets}</span>
-        </Link>
       </section>
 
       <Modal
