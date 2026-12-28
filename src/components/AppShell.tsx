@@ -370,7 +370,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           variant="asha"
           className="h-5 w-auto"
           suffix="backdesk"
-          suffixClassName="text-[15px] text-[var(--muted)]"
+          suffixClassName="text-[15px] pb-[2.5px] text-[var(--muted)]"
         />
       );
     }

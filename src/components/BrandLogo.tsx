@@ -47,7 +47,7 @@ export function BrandLogo({
   }
 
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className={`inline-flex gap-2 ${variant === "asha" ? "items-end" : "items-center"}`}>
       {mark}
       <span
         className={`font-semibold lowercase leading-none tracking-tight ${suffixClassName}`}
