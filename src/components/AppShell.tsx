@@ -19,7 +19,12 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { resetDemoState } from "@/lib/demo-client-store";
+import {
+  DEMO_RESET_EVENT,
+  DEMO_UPDATED_EVENT,
+  loadDemoState,
+  resetDemoState,
+} from "@/lib/demo-client-store";
 import type { UserRole } from "@/lib/types";
 import { cn, isFullAccessRole, ROLE_META } from "@/lib/utils";
 import { AshaLogo } from "./AshaLogo";
@@ -94,6 +99,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [justReset, setJustReset] = useState(false);
+  const [workspaceName, setWorkspaceName] = useState("Asha");
+
+  useEffect(() => {
+    const syncWorkspace = () => {
+      const name = loadDemoState().workspace?.name?.trim() || "Asha";
+      setWorkspaceName(name);
+    };
+    const id = window.setTimeout(syncWorkspace, 0);
+    window.addEventListener(DEMO_RESET_EVENT, syncWorkspace);
+    window.addEventListener(DEMO_UPDATED_EVENT, syncWorkspace);
+    return () => {
+      window.clearTimeout(id);
+      window.removeEventListener(DEMO_RESET_EVENT, syncWorkspace);
+      window.removeEventListener(DEMO_UPDATED_EVENT, syncWorkspace);
+    };
+  }, []);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -130,7 +151,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const currentPageLabel =
     Object.values(NAV_MAP).find((n) =>
       n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)
-    )?.label ?? "asha workspace";
+    )?.label ?? `${workspaceName.toLowerCase()} workspace`;
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -148,12 +169,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const SidebarInner = (
     <div className="flex h-full flex-col gap-5 px-4 py-6">
       <div className="flex items-center justify-between px-2">
-        <Link href="/" className="flex items-center gap-2">
-          <AshaLogo
-            className="h-6 w-auto"
-            showWorkspace
-            workspaceClassName="text-[17.25px] pb-[3px]"
-          />
+        <Link href="/" className="flex items-center gap-2 min-w-0">
+          {workspaceName.toLowerCase() === "asha" ? (
+            <AshaLogo
+              className="h-6 w-auto"
+              showWorkspace
+              workspaceClassName="text-[17.25px] pb-[3px]"
+            />
+          ) : (
+            <span className="inline-flex min-w-0 items-end gap-1.5">
+              <span className="truncate text-[19px] font-extrabold lowercase leading-none tracking-tight text-[var(--ink)]">
+                {workspaceName}
+              </span>
+              <span className="shrink-0 text-[15px] font-semibold lowercase leading-none tracking-tight text-[var(--muted)] pb-[1px]">
+                workspace
+              </span>
+            </span>
+          )}
         </Link>
         <button
           type="button"

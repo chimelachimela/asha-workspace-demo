@@ -27,12 +27,20 @@ import type {
   TicketMessage,
   TicketStatus,
   UserRole,
+  WorkspaceConfig,
   WorkReport,
 } from "./types";
 import { createId } from "./utils";
 
 const STORAGE_KEY = "asha_workspace_demo_v1";
 export const DEMO_RESET_EVENT = "asha-demo-reset";
+export const DEMO_UPDATED_EVENT = "asha-demo-updated";
+
+const DEFAULT_WORKSPACE: WorkspaceConfig = {
+  name: "Asha",
+  tagline: "Product Operations",
+  currency: "NGN",
+};
 
 function isValidState(raw: unknown): raw is DemoState {
   if (!raw || typeof raw !== "object") return false;
@@ -63,6 +71,9 @@ export function loadDemoState(): DemoState {
     if (stored) {
       const parsed = JSON.parse(stored) as unknown;
       if (isValidState(parsed)) {
+        if (!parsed.workspace?.name) {
+          return { ...parsed, workspace: { ...DEFAULT_WORKSPACE } };
+        }
         return parsed;
       }
     }
@@ -78,6 +89,7 @@ export function saveDemoState(state: DemoState): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.dispatchEvent(new CustomEvent(DEMO_UPDATED_EVENT));
   } catch {
     // ignore quota errors
   }
@@ -90,6 +102,84 @@ export function resetDemoState(): DemoState {
     window.dispatchEvent(new CustomEvent(DEMO_RESET_EVENT));
   }
   return fresh;
+}
+
+export function updateWorkspaceConfig(patch: Partial<WorkspaceConfig>): WorkspaceConfig {
+  const state = loadDemoState();
+  const next: WorkspaceConfig = {
+    name: patch.name !== undefined ? patch.name.trim() || "Workspace" : state.workspace.name,
+    tagline: patch.tagline !== undefined ? patch.tagline.trim() : state.workspace.tagline,
+    currency: patch.currency ?? state.workspace.currency,
+  };
+  saveDemoState({ ...state, workspace: next });
+  return next;
+}
+
+export function deleteReport(id: string): void {
+  const state = loadDemoState();
+  saveDemoState({ ...state, reports: state.reports.filter((r) => r.id !== id) });
+}
+
+export function updateDocument(
+  id: string,
+  patch: Partial<
+    Pick<TeamDocument, "title" | "folder" | "summary" | "content" | "figmaUrl" | "sharedWith">
+  >
+): TeamDocument | null {
+  const state = loadDemoState();
+  let updated: TeamDocument | null = null;
+  const documents = state.documents.map((d) => {
+    if (d.id !== id) return d;
+    updated = {
+      ...d,
+      title: patch.title !== undefined ? patch.title.trim() || d.title : d.title,
+      folder: patch.folder ?? d.folder,
+      summary: patch.summary !== undefined ? patch.summary.trim() : d.summary,
+      content: patch.content !== undefined ? patch.content : d.content,
+      figmaUrl:
+        patch.figmaUrl !== undefined ? patch.figmaUrl.trim() || undefined : d.figmaUrl,
+      sharedWith: patch.sharedWith ?? d.sharedWith,
+      updatedAt: new Date().toISOString(),
+    };
+    return updated;
+  });
+  saveDemoState({ ...state, documents });
+  return updated;
+}
+
+export function updateCampaign(
+  id: string,
+  patch: Partial<
+    Pick<EmailCampaign, "name" | "subject" | "segment" | "status" | "bodyText" | "audienceCount">
+  >
+): EmailCampaign | null {
+  const state = loadDemoState();
+  const now = new Date().toISOString();
+  let updated: EmailCampaign | null = null;
+  const campaigns = state.campaigns.map((c) => {
+    if (c.id !== id) return c;
+    const status = patch.status ?? c.status;
+    updated = {
+      ...c,
+      name: patch.name !== undefined ? patch.name.trim() || c.name : c.name,
+      subject: patch.subject !== undefined ? patch.subject.trim() || c.subject : c.subject,
+      segment: patch.segment ?? c.segment,
+      bodyText: patch.bodyText !== undefined ? patch.bodyText : c.bodyText,
+      audienceCount:
+        typeof patch.audienceCount === "number" ? patch.audienceCount : c.audienceCount,
+      status,
+      scheduledFor: status === "scheduled" ? c.scheduledFor || now : c.scheduledFor,
+      sentAt: status === "sent" ? c.sentAt || now : c.sentAt,
+    };
+    return updated;
+  });
+  saveDemoState({ ...state, campaigns });
+  return updated;
+}
+
+export function deleteCampaign(id: string): void {
+  const state = loadDemoState();
+  saveDemoState({ ...state, campaigns: state.campaigns.filter((c) => c.id !== id) });
 }
 
 export const getOverviewData = deriveOverviewData;

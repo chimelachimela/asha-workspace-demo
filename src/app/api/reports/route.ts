@@ -32,3 +32,13 @@ export async function POST(req: NextRequest) {
   state.reports = [report, ...state.reports];
   return NextResponse.json({ report }, { status: 201 });
 }
+
+export async function DELETE(req: NextRequest) {
+  const state = getDemoServerState();
+  const id = req.nextUrl.searchParams.get("id");
+  if (!id) {
+    return NextResponse.json({ error: "Report id is required" }, { status: 400 });
+  }
+  state.reports = state.reports.filter((r) => r.id !== id);
+  return NextResponse.json({ ok: true });
+}

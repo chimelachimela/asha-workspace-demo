@@ -1,5 +1,13 @@
 export type UserRole = "founder" | "admin" | "ops_lead" | "member";
 
+export type WorkspaceCurrency = "NGN" | "USD" | "GBP" | "EUR";
+
+export interface WorkspaceConfig {
+  name: string;
+  tagline: string;
+  currency: WorkspaceCurrency;
+}
+
 export interface IntegrationStatus {
   supabase: boolean;
   imagekit: boolean;

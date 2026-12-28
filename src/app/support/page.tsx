@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { Code2, Headphones, Plus, Send } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Code2, Headphones, Plus, Search, Send } from "lucide-react";
 import {
   addTicket,
   DEMO_RESET_EVENT,
@@ -14,10 +14,20 @@ import { useRole } from "@/components/RoleContext";
 import { Modal } from "@/components/Modal";
 import { EmptyState, StatusBadge } from "@/components/StatusBadge";
 
+const STATUS_FILTERS: { id: "all" | TicketStatus; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "open", label: "Open" },
+  { id: "in_progress", label: "In Progress" },
+  { id: "resolved", label: "Resolved" },
+];
+
 export default function SupportPage() {
   const { user } = useRole();
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | TicketStatus>("all");
+  const [query, setQuery] = useState("");
   const [reply, setReply] = useState("");
   const [newOpen, setNewOpen] = useState(false);
   const [apiInfoOpen, setApiInfoOpen] = useState(false);
@@ -46,7 +56,10 @@ export default function SupportPage() {
     const id = window.setTimeout(() => {
       void load();
     }, 0);
-    const onReset = () => void load();
+    const onReset = () => {
+      setMobileDetailOpen(false);
+      void load();
+    };
     window.addEventListener(DEMO_RESET_EVENT, onReset);
     return () => {
       window.clearTimeout(id);
@@ -54,7 +67,30 @@ export default function SupportPage() {
     };
   }, [load]);
 
-  const activeTicket = tickets.find((t) => t.id === selectedId) || tickets[0] || null;
+  const filteredTickets = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return tickets.filter((t) => {
+      if (statusFilter !== "all" && t.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        t.subject.toLowerCase().includes(q) ||
+        t.customerName.toLowerCase().includes(q) ||
+        t.customerEmail.toLowerCase().includes(q) ||
+        t.ticketCode.toLowerCase().includes(q)
+      );
+    });
+  }, [tickets, statusFilter, query]);
+
+  const activeTicket =
+    filteredTickets.find((t) => t.id === selectedId) ||
+    tickets.find((t) => t.id === selectedId) ||
+    filteredTickets[0] ||
+    null;
+
+  const handleSelectTicket = (id: string) => {
+    setSelectedId(id);
+    setMobileDetailOpen(true);
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,7 +101,9 @@ export default function SupportPage() {
     }).catch(() => null);
     const created = addTicket(form);
     setNewOpen(false);
+    setStatusFilter("all");
     setSelectedId(created.id);
+    setMobileDetailOpen(true);
     setForm({
       customerName: "",
       customerEmail: "",
@@ -74,7 +112,7 @@ export default function SupportPage() {
       channel: "in_app",
       message: "",
     });
-    load();
+    void load();
   };
 
   const handleReply = async (e: React.FormEvent) => {
@@ -95,7 +133,7 @@ export default function SupportPage() {
       replyAuthor: payload.replyAuthor,
     });
     setReply("");
-    load();
+    void load();
   };
 
   const handleStatus = async (status: TicketStatus) => {
@@ -106,16 +144,19 @@ export default function SupportPage() {
       body: JSON.stringify({ id: activeTicket.id, status }),
     }).catch(() => null);
     patchTicket(activeTicket.id, { status });
-    load();
+    void load();
   };
 
+  const statusDotColor = (s: TicketStatus) =>
+    s === "resolved" ? "bg-[var(--ok)]" : s === "in_progress" ? "bg-[var(--warn)]" : "bg-[var(--ink)]";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-[var(--ink)]">Support</h1>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Interactive ticket inbox with sample customer threads — reply or log a new issue.
+            Independent split-pane inbox — scan tickets on the left and reply live on the right.
           </p>
         </div>
         <div className="flex gap-2">
@@ -136,7 +177,7 @@ export default function SupportPage() {
         </div>
       </div>
 
-      <div className="asha-card min-h-[420px] overflow-hidden">
+      <div className="asha-card overflow-hidden">
         {tickets.length === 0 ? (
           <EmptyState
             icon={<Headphones className="h-5 w-5" />}
@@ -152,59 +193,131 @@ export default function SupportPage() {
             }
           />
         ) : (
-          <div className="grid min-h-[460px] grid-cols-1 lg:grid-cols-12">
-            <div className="divide-y divide-[var(--border)] border-b border-[var(--border)] lg:col-span-4 lg:border-b-0 lg:border-r">
-              {tickets.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setSelectedId(t.id)}
-                  className={`w-full px-5 py-4 text-left transition ${
-                    activeTicket?.id === t.id
-                      ? "bg-[var(--panel)]"
-                      : "hover:bg-[var(--panel)]/50"
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-[10px] font-bold text-[var(--muted)]">
-                      {t.ticketCode}
-                    </span>
-                    <StatusBadge
-                      label={t.priority}
-                      tone={t.priority === "urgent" ? "orange" : "neutral"}
-                    />
-                  </div>
-                  <p className="mt-1 truncate text-sm font-bold text-[var(--ink)]">{t.subject}</p>
-                  <p className="mt-0.5 text-[11px] text-[var(--muted)]">
-                    {t.customerName} · {formatRelativeDate(t.updatedAt)}
+          <div className="grid h-[calc(100vh-13.5rem)] min-h-[480px] max-h-[760px] grid-cols-1 lg:grid-cols-12">
+            {/* Left pane: searchable, independently scrollable ticket list */}
+            <div
+              className={`min-h-0 flex-col border-[var(--border)] lg:col-span-4 lg:flex lg:border-r ${
+                mobileDetailOpen ? "hidden" : "flex"
+              }`}
+            >
+              <div className="space-y-2.5 border-b border-[var(--border)] p-3.5">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[var(--faint)]" />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search tickets..."
+                    className="w-full rounded-full border border-[var(--border-strong)] bg-[var(--paper)] py-2 pl-8 pr-3 text-xs outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {STATUS_FILTERS.map((st) => {
+                    const active = statusFilter === st.id;
+                    return (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setStatusFilter(st.id)}
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                          active
+                            ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
+                            : "text-[var(--muted)] hover:bg-[var(--brand-soft)] hover:text-[var(--ink)]"
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex-1 divide-y divide-[var(--border)] overflow-y-auto">
+                {filteredTickets.length > 0 ? (
+                  filteredTickets.map((t) => {
+                    const isActive = activeTicket?.id === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => handleSelectTicket(t.id)}
+                        className={`w-full px-4 py-3 text-left transition ${
+                          isActive
+                            ? "bg-[var(--brand-soft)] shadow-[inset_2px_0_0_var(--ink)]"
+                            : "hover:bg-[var(--panel)]/65"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold text-[var(--muted)]">
+                            <span className={`h-1.5 w-1.5 rounded-full ${statusDotColor(t.status)}`} />
+                            {t.ticketCode}
+                          </span>
+                          <span className="text-[10.5px] text-[var(--faint)]">
+                            {formatRelativeDate(t.updatedAt)}
+                          </span>
+                        </div>
+                        <p className="mt-1 truncate text-[13px] font-semibold text-[var(--ink)]">
+                          {t.subject}
+                        </p>
+                        <div className="mt-0.5 flex items-center justify-between gap-2">
+                          <span className="truncate text-[11px] text-[var(--muted)]">
+                            {t.customerName}
+                          </span>
+                          {t.priority === "urgent" && (
+                            <StatusBadge label="urgent" tone="orange" />
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <p className="px-4 py-10 text-center text-xs text-[var(--muted)]">
+                    No tickets match this filter.
                   </p>
-                </button>
-              ))}
+                )}
+              </div>
             </div>
 
-            <div className="flex flex-col lg:col-span-8">
-              {activeTicket && (
+            {/* Right pane: sticky header, scrollable thread, sticky reply bar */}
+            <div
+              className={`min-h-0 flex-col lg:col-span-8 lg:flex ${
+                mobileDetailOpen ? "flex" : "hidden"
+              }`}
+            >
+              {activeTicket ? (
                 <>
-                  <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
-                    <div>
-                      <p className="text-sm font-extrabold text-[var(--ink)]">
-                        {activeTicket.subject}
-                      </p>
-                      <p className="text-xs text-[var(--muted)]">
-                        {activeTicket.customerName} · {activeTicket.customerEmail}
-                      </p>
+                  <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-3.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setMobileDetailOpen(false)}
+                        className="rounded-full p-1.5 text-[var(--muted)] hover:bg-[var(--brand-soft)] lg:hidden"
+                        aria-label="Back to tickets"
+                      >
+                        <ArrowLeft className="h-4 w-4" />
+                      </button>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-[var(--ink)]">
+                          {activeTicket.subject}
+                        </p>
+                        <p className="truncate text-xs text-[var(--muted)]">
+                          {activeTicket.ticketCode} · {activeTicket.customerName} ·{" "}
+                          {activeTicket.customerEmail}
+                        </p>
+                      </div>
                     </div>
                     <select
                       value={activeTicket.status}
                       onChange={(e) => handleStatus(e.target.value as TicketStatus)}
-                      className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1.5 text-xs font-bold outline-none"
+                      aria-label="Ticket status"
+                      className="shrink-0 rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1.5 text-xs font-bold outline-none"
                     >
                       <option value="open">Open</option>
                       <option value="in_progress">In Progress</option>
                       <option value="resolved">Resolved</option>
                     </select>
                   </div>
-                  <div className="flex-1 space-y-3 overflow-y-auto p-6">
+
+                  <div className="flex-1 space-y-3 overflow-y-auto px-5 py-5">
                     {activeTicket.messages.map((m) => (
                       <div
                         key={m.id}
@@ -213,41 +326,61 @@ export default function SupportPage() {
                         }`}
                       >
                         <div
-                          className={`max-w-[80%] rounded-2xl px-4 py-3 text-xs leading-relaxed ${
+                          className={`max-w-[82%] rounded-2xl px-4 py-3 text-xs leading-relaxed ${
                             m.sender === "team"
                               ? "bg-[var(--accent)] text-[var(--accent-contrast)]"
-                              : "bg-[var(--panel)] text-[var(--ink)]"
+                              : "border border-[var(--border)] bg-[var(--panel)] text-[var(--ink)]"
                           }`}
                         >
-                          <p
-                            className={`mb-1 text-[10px] font-bold ${
-                              m.sender === "team"
-                                ? "text-[var(--accent-contrast)]/60"
-                                : "text-[var(--muted)]"
-                            }`}
-                          >
-                            {m.authorName}
-                          </p>
+                          <div className="mb-1 flex items-center justify-between gap-4">
+                            <span
+                              className={`text-[10px] font-bold ${
+                                m.sender === "team"
+                                  ? "text-[var(--accent-contrast)]/65"
+                                  : "text-[var(--muted)]"
+                              }`}
+                            >
+                              {m.authorName}
+                            </span>
+                            <span
+                              className={`text-[10px] ${
+                                m.sender === "team"
+                                  ? "text-[var(--accent-contrast)]/55"
+                                  : "text-[var(--faint)]"
+                              }`}
+                            >
+                              {formatRelativeDate(m.createdAt)}
+                            </span>
+                          </div>
                           <p>{m.body}</p>
                         </div>
                       </div>
                     ))}
                   </div>
+
                   <form
                     onSubmit={handleReply}
-                    className="flex gap-2 border-t border-[var(--border)] p-4"
+                    className="flex shrink-0 gap-2 border-t border-[var(--border)] bg-[var(--panel)]/40 p-3.5"
                   >
                     <input
                       value={reply}
                       onChange={(e) => setReply(e.target.value)}
-                      placeholder="Reply..."
-                      className="flex-1 rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-xs outline-none"
+                      placeholder="Write a reply..."
+                      className="flex-1 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2.5 text-xs outline-none focus:border-[var(--ink)]"
                     />
-                    <button type="submit" className="asha-btn px-4 py-2 text-xs">
+                    <button
+                      type="submit"
+                      disabled={!reply.trim()}
+                      className="asha-btn px-4 py-2 text-xs disabled:opacity-50"
+                    >
                       <Send className="h-3.5 w-3.5" /> Send
                     </button>
                   </form>
                 </>
+              ) : (
+                <div className="flex flex-1 items-center justify-center p-8 text-xs text-[var(--muted)]">
+                  Select a ticket to view the conversation.
+                </div>
               )}
             </div>
           </div>

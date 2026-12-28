@@ -20,7 +20,7 @@ const SEGMENTS: { id: ClientSegment; label: string }[] = [
 ];
 
 export default function ClientsPage() {
-  const { meta } = useRole();
+  const { meta, loading: roleLoading } = useRole();
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [selectedSegs, setSelectedSegs] = useState<ClientSegment[]>([]);
   const [query, setQuery] = useState("");
@@ -65,6 +65,15 @@ export default function ClientsPage() {
       );
     });
   }, [clients, selectedSegs, query]);
+
+  if (roleLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="h-9 w-40 animate-pulse rounded-full bg-[var(--brand-soft)]" />
+        <div className="asha-card h-64 animate-pulse opacity-60" />
+      </div>
+    );
+  }
 
   if (!meta.canAccessClients) {
     return (

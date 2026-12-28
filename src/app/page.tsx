@@ -2,18 +2,26 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, RefreshCw } from "lucide-react";
+import { ArrowUpRight, RefreshCw, Settings2 } from "lucide-react";
 import {
   DEMO_RESET_EVENT,
+  DEMO_UPDATED_EVENT,
   getOverviewData,
   loadDemoState,
+  updateWorkspaceConfig,
 } from "@/lib/demo-client-store";
-import type { OverviewResponse } from "@/lib/types";
+import type {
+  OverviewResponse,
+  WorkspaceConfig,
+  WorkspaceCurrency,
+} from "@/lib/types";
 import { formatBytes, formatCurrency } from "@/lib/utils";
+import { Modal } from "@/components/Modal";
 import { StatusBadge } from "@/components/StatusBadge";
 
 type MetricKey = "users" | "projects" | "imagekit" | "finance";
 const METRIC_KEYS: MetricKey[] = ["users", "projects", "imagekit", "finance"];
+const CURRENCIES: WorkspaceCurrency[] = ["NGN", "USD", "GBP", "EUR"];
 
 function formatDuration(seconds: number): string {
   if (!seconds || seconds <= 0) return "0s";
@@ -24,15 +32,28 @@ function formatDuration(seconds: number): string {
 
 export default function OverviewPage() {
   const [data, setData] = useState<OverviewResponse | null>(null);
+  const [workspace, setWorkspace] = useState<WorkspaceConfig>({
+    name: "Asha",
+    tagline: "Product Operations",
+    currency: "NGN",
+  });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<MetricKey[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsForm, setSettingsForm] = useState<WorkspaceConfig>({
+    name: "Asha",
+    tagline: "Product Operations",
+    currency: "NGN",
+  });
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     try {
       await fetch("/api/metrics/overview", { cache: "no-store" }).catch(() => null);
-      setData(getOverviewData(loadDemoState()));
+      const state = loadDemoState();
+      setWorkspace(state.workspace);
+      setData(getOverviewData(state));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -43,11 +64,13 @@ export default function OverviewPage() {
     const id = window.setTimeout(() => {
       void load();
     }, 0);
-    const onReset = () => void load();
-    window.addEventListener(DEMO_RESET_EVENT, onReset);
+    const onSync = () => void load();
+    window.addEventListener(DEMO_RESET_EVENT, onSync);
+    window.addEventListener(DEMO_UPDATED_EVENT, onSync);
     return () => {
       window.clearTimeout(id);
-      window.removeEventListener(DEMO_RESET_EVENT, onReset);
+      window.removeEventListener(DEMO_RESET_EVENT, onSync);
+      window.removeEventListener(DEMO_UPDATED_EVENT, onSync);
     };
   }, [load]);
 
@@ -59,6 +82,19 @@ export default function OverviewPage() {
       const next = [...prev, k];
       return next.length === METRIC_KEYS.length ? [] : next;
     });
+  };
+
+  const openSettings = () => {
+    setSettingsForm({ ...workspace });
+    setSettingsOpen(true);
+  };
+
+  const handleSaveSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    const updated = updateWorkspaceConfig(settingsForm);
+    setWorkspace(updated);
+    setData(getOverviewData(loadDemoState()));
+    setSettingsOpen(false);
   };
 
   if (loading) {
@@ -87,6 +123,7 @@ export default function OverviewPage() {
   }
 
   const { kpis, appAnalytics } = data;
+  const currency = workspace.currency || kpis.revenueCurrency;
   const activeRatio =
     kpis.totalUsers > 0 ? Math.round((kpis.activeUsers / kpis.totalUsers) * 100) : 0;
 
@@ -106,7 +143,7 @@ export default function OverviewPage() {
       label: "Users",
       value: kpis.totalUsers.toLocaleString(),
       sub: `${kpis.activeUsers} active (30d)`,
-      detail: `${activeRatio}% active creator accounts in sample dataset`,
+      detail: `${activeRatio}% active accounts in connected dataset`,
       badge: "Demo",
       href: "/clients",
       pct: activeRatio,
@@ -114,8 +151,8 @@ export default function OverviewPage() {
     projects: {
       label: "Projects",
       value: kpis.totalProjects.toLocaleString(),
-      sub: "Created in Studio",
-      detail: "Total studio workspaces across sample client accounts",
+      sub: `Created in ${workspace.name}`,
+      detail: "Total active workspaces across sample client accounts",
       badge: "Demo",
     },
     imagekit: {
@@ -128,9 +165,9 @@ export default function OverviewPage() {
     },
     finance: {
       label: "Revenue",
-      value: formatCurrency(kpis.grossRevenue, kpis.revenueCurrency),
-      sub: `Spend ${formatCurrency(kpis.monthlyExpenses, "NGN")}`,
-      detail: `Net ${formatCurrency(kpis.netCashflow, "NGN")} · Sample Plan Payments`,
+      value: formatCurrency(kpis.grossRevenue, currency),
+      sub: `Spend ${formatCurrency(kpis.monthlyExpenses, currency)}`,
+      detail: `Net ${formatCurrency(kpis.netCashflow, currency)} · Sample Plan Payments`,
       badge: "Demo",
       href: "/finance",
     },
@@ -142,9 +179,14 @@ export default function OverviewPage() {
   return (
     <div className="space-y-10">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl">
-          Today at Asha
-        </h1>
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--ink)] sm:text-3xl">
+            Today at {workspace.name}
+          </h1>
+          {workspace.tagline && (
+            <p className="mt-1 text-xs font-medium text-[var(--muted)]">{workspace.tagline}</p>
+          )}
+        </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -177,9 +219,18 @@ export default function OverviewPage() {
           })}
           <button
             type="button"
+            onClick={openSettings}
+            className="asha-btn-ghost ml-1 p-2 text-[var(--muted)] hover:text-[var(--ink)]"
+            aria-label="Workspace settings"
+            title="Workspace settings (name, tagline, currency)"
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={() => load(true)}
             disabled={refreshing}
-            className="asha-btn-ghost ml-1 p-2 text-[var(--ink)]"
+            className="asha-btn-ghost p-2 text-[var(--ink)]"
             aria-label="Refresh metrics"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
@@ -243,7 +294,7 @@ export default function OverviewPage() {
             <p className="mt-0.5 text-xs text-[var(--muted)]">
               {appAnalytics.totalAppVisits > 0
                 ? `${appAnalytics.totalAppVisits.toLocaleString()} visits · Avg ${formatDuration(appAnalytics.avgTimeSpentSeconds)} per page · Sample product telemetry`
-                : "Sample product telemetry across studio routes."}
+                : `Sample product telemetry across ${workspace.name} routes.`}
             </p>
           </div>
         </div>
@@ -276,6 +327,76 @@ export default function OverviewPage() {
           <span className="font-bold text-[var(--ink)] tabular-nums">{kpis.openTickets}</span>
         </Link>
       </section>
+
+      <Modal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        title="Workspace Settings"
+        description="Customize branding and default display currency — updates live across the workspace."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleSaveSettings} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[var(--ink)]">
+              Workspace / Product name
+            </label>
+            <input
+              required
+              value={settingsForm.name}
+              onChange={(e) => setSettingsForm({ ...settingsForm, name: e.target.value })}
+              placeholder="e.g. Acme, Studio, Asha"
+              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[var(--ink)]">
+              Tagline
+            </label>
+            <input
+              value={settingsForm.tagline}
+              onChange={(e) => setSettingsForm({ ...settingsForm, tagline: e.target.value })}
+              placeholder="e.g. Product Operations"
+              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[var(--ink)]">
+              Display currency
+            </label>
+            <div className="grid grid-cols-4 gap-2">
+              {CURRENCIES.map((cur) => {
+                const active = settingsForm.currency === cur;
+                return (
+                  <button
+                    key={cur}
+                    type="button"
+                    onClick={() => setSettingsForm({ ...settingsForm, currency: cur })}
+                    className={`rounded-xl border py-2 text-xs font-bold transition ${
+                      active
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
+                        : "border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {cur}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(false)}
+              className="asha-btn-ghost px-4 py-2 text-xs"
+            >
+              Cancel
+            </button>
+            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+              Save settings
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

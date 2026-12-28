@@ -12,6 +12,7 @@ import type {
   TeamDocument,
   TeamMember,
   UserRole,
+  WorkspaceConfig,
   WorkReport,
 } from "./types";
 
@@ -29,6 +30,7 @@ export interface GitHubFeedItem {
 }
 
 export interface DemoState {
+  workspace: WorkspaceConfig;
   teamMembers: TeamMember[];
   tasks: TaskItem[];
   githubItems: GitHubFeedItem[];
@@ -1263,6 +1265,11 @@ Keep first response under 2 hours for VIP Studio Annual creators.
 
   const gb = 1024 * 1024 * 1024;
   return {
+    workspace: {
+      name: "Asha",
+      tagline: "Product Operations",
+      currency: "NGN",
+    },
     teamMembers,
     tasks,
     githubItems,
@@ -1325,7 +1332,7 @@ export function deriveOverviewData(state: DemoState): OverviewResponse {
       imageKitUsagePercent: usagePercent,
       imageKitBreakdown: breakdown,
       grossRevenue,
-      revenueCurrency: "NGN",
+      revenueCurrency: state.workspace?.currency || "NGN",
       monthlyExpenses,
       netCashflow: grossRevenue - monthlyExpenses,
       openTickets,
@@ -1351,7 +1358,7 @@ export function deriveFinanceData(state: DemoState): FinancePayload {
 
   return {
     paystackConnected: true,
-    currency: "NGN",
+    currency: state.workspace?.currency || "NGN",
     grossRevenue,
     transactionCount: state.transactions.length,
     transactions: state.transactions,

@@ -43,3 +43,46 @@ export async function POST(req: NextRequest) {
   state.campaigns = [campaign, ...state.campaigns];
   return NextResponse.json({ campaign }, { status: 201 });
 }
+
+export async function PATCH(req: NextRequest) {
+  const state = getDemoServerState();
+  const body = (await req.json()) as Partial<EmailCampaign> & { id?: string };
+  if (!body.id) {
+    return NextResponse.json({ error: "Campaign id is required" }, { status: 400 });
+  }
+
+  const now = new Date().toISOString();
+  let updated: EmailCampaign | null = null;
+  state.campaigns = state.campaigns.map((c) => {
+    if (c.id !== body.id) return c;
+    const status = body.status ?? c.status;
+    updated = {
+      ...c,
+      name: typeof body.name === "string" ? body.name.trim() || c.name : c.name,
+      subject: typeof body.subject === "string" ? body.subject.trim() || c.subject : c.subject,
+      segment: body.segment ?? c.segment,
+      bodyText: typeof body.bodyText === "string" ? body.bodyText : c.bodyText,
+      audienceCount:
+        typeof body.audienceCount === "number" ? body.audienceCount : c.audienceCount,
+      status,
+      scheduledFor: status === "scheduled" ? body.scheduledFor || c.scheduledFor || now : c.scheduledFor,
+      sentAt: status === "sent" ? body.sentAt || c.sentAt || now : c.sentAt,
+    };
+    return updated;
+  });
+
+  if (!updated) {
+    return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
+  }
+  return NextResponse.json({ campaign: updated });
+}
+
+export async function DELETE(req: NextRequest) {
+  const state = getDemoServerState();
+  const id = req.nextUrl.searchParams.get("id");
+  if (!id) {
+    return NextResponse.json({ error: "Campaign id is required" }, { status: 400 });
+  }
+  state.campaigns = state.campaigns.filter((c) => c.id !== id);
+  return NextResponse.json({ ok: true });
+}

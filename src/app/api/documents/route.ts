@@ -38,6 +38,36 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ document: doc }, { status: 201 });
 }
 
+export async function PATCH(req: NextRequest) {
+  const state = getDemoServerState();
+  const body = (await req.json()) as Partial<TeamDocument> & { id?: string };
+  if (!body.id) {
+    return NextResponse.json({ error: "Document id is required" }, { status: 400 });
+  }
+
+  let updated: TeamDocument | null = null;
+  state.documents = state.documents.map((d) => {
+    if (d.id !== body.id) return d;
+    updated = {
+      ...d,
+      title: body.title?.trim() || d.title,
+      folder: body.folder ?? d.folder,
+      summary: typeof body.summary === "string" ? body.summary.trim() : d.summary,
+      content: typeof body.content === "string" ? body.content : d.content,
+      figmaUrl:
+        body.figmaUrl !== undefined ? body.figmaUrl?.trim() || undefined : d.figmaUrl,
+      sharedWith: Array.isArray(body.sharedWith) ? body.sharedWith : d.sharedWith,
+      updatedAt: new Date().toISOString(),
+    };
+    return updated;
+  });
+
+  if (!updated) {
+    return NextResponse.json({ error: "Document not found" }, { status: 404 });
+  }
+  return NextResponse.json({ document: updated });
+}
+
 export async function DELETE(req: NextRequest) {
   const state = getDemoServerState();
   const id = req.nextUrl.searchParams.get("id");

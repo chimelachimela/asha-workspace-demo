@@ -6,6 +6,9 @@ import {
   CheckCircle2,
   CheckSquare,
   ChevronDown,
+  Circle,
+  CircleDot,
+  Clock,
   ExternalLink,
   GitBranch,
   Layers,
@@ -14,6 +17,7 @@ import {
   SlidersHorizontal,
   Trash2,
   UserPlus,
+  X,
 } from "lucide-react";
 import {
   addGithubIssue,
@@ -25,7 +29,7 @@ import {
   patchTask,
 } from "@/lib/demo-client-store";
 import { DEMO_GITHUB_REPOS, type GitHubFeedItem } from "@/lib/demo-seed";
-import { isValidFigmaUrl } from "@/components/FigmaEmbed";
+import { FigmaEmbed, isValidFigmaUrl } from "@/components/FigmaEmbed";
 import {
   AGILE_DEPARTMENTS,
   type Department,
@@ -47,7 +51,12 @@ const STATUSES: { id: TaskStatus; label: string }[] = [
   { id: "done", label: "Done" },
 ];
 
-const PROGRESS_STEPS = [0, 25, 50, 75, 100];
+const NEXT_STATUS: Record<TaskStatus, TaskStatus> = {
+  todo: "in_progress",
+  in_progress: "review",
+  review: "done",
+  done: "todo",
+};
 
 const GH_STATES: { id: "all" | GitHubFeedItem["state"]; label: string }[] = [
   { id: "all", label: "All" },
@@ -64,6 +73,17 @@ const GH_RANGES: { id: "24h" | "7d" | "30d" | "all"; label: string; ms: number |
   { id: "all", label: "All", ms: null },
 ];
 
+// Strict monochrome + functional status priority tokens (NO AI purple!)
+const PRIORITY_META: Record<
+  TaskPriority,
+  { label: string; textClass: string; dotClass?: string }
+> = {
+  urgent: { label: "Urgent", textClass: "text-[var(--danger)]", dotClass: "bg-[var(--danger)]" },
+  high: { label: "High", textClass: "text-[var(--warn)]", dotClass: "bg-[var(--warn)]" },
+  medium: { label: "Medium", textClass: "text-[var(--muted)]" },
+  low: { label: "Low", textClass: "text-[var(--faint)]" },
+};
+
 function formatRelativeDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -79,6 +99,13 @@ function formatRelativeDate(iso: string): string {
   return shortDate;
 }
 
+function StatusGlyph({ status }: { status: TaskStatus }) {
+  if (status === "done") return <CheckCircle2 className="h-4 w-4 text-[var(--ok)]" />;
+  if (status === "review") return <CircleDot className="h-4 w-4 text-[var(--ink)]" />;
+  if (status === "in_progress") return <Clock className="h-4 w-4 text-[var(--warn)]" />;
+  return <Circle className="h-4 w-4 text-[var(--faint)]" />;
+}
+
 export default function TasksPage() {
   const { meta, user } = useRole();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
@@ -86,6 +113,7 @@ export default function TasksPage() {
   const [selectedStatuses, setSelectedStatuses] = useState<TaskStatus[]>([]);
   const [sprintFilter, setSprintFilter] = useState<string>("All");
   const [deptFilter, setDeptFilter] = useState<"All" | Department>("All");
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [taskModal, setTaskModal] = useState(false);
   const [inviteModal, setInviteModal] = useState(false);
   const [tab, setTab] = useState<"tasks" | "github">("tasks");
@@ -155,6 +183,7 @@ export default function TasksPage() {
       void loadGithub();
     }, 0);
     const onReset = () => {
+      setSelectedTaskId(null);
       void load();
       void loadGithub();
     };
@@ -178,6 +207,8 @@ export default function TasksPage() {
     for (const t of tasks) map.set(t.id, t);
     return map;
   }, [tasks]);
+
+  const selectedTask = selectedTaskId ? taskById.get(selectedTaskId) || null : null;
 
   const ghBaseFiltered = useMemo(() => {
     const range = GH_RANGES.find((r) => r.id === ghRangeFilter);
@@ -278,7 +309,7 @@ export default function TasksPage() {
       figmaUrl: "",
       githubUrl: "",
     });
-    load();
+    void load();
   };
 
   const handleCreateIssue = async (e: React.FormEvent) => {
@@ -295,7 +326,7 @@ export default function TasksPage() {
     addGithubIssue({ repo: ghForm.repo, title: ghForm.title, author });
     setGhModal(false);
     setGhForm({ repo: ghForm.repo, title: "", body: "" });
-    loadGithub();
+    void loadGithub();
   };
 
   const handleInvite = async (e: React.FormEvent) => {
@@ -314,7 +345,7 @@ export default function TasksPage() {
       department: "Product",
       role: "member",
     });
-    load();
+    void load();
   };
 
   const handlePatch = async (id: string, patch: Partial<TaskItem>) => {
@@ -324,13 +355,14 @@ export default function TasksPage() {
       body: JSON.stringify({ id, ...patch }),
     }).catch(() => null);
     patchTask(id, patch);
-    load();
+    void load();
   };
 
   const handleDelete = async (id: string) => {
     await fetch(`/api/tasks?id=${id}`, { method: "DELETE" }).catch(() => null);
     deleteTask(id);
-    load();
+    if (selectedTaskId === id) setSelectedTaskId(null);
+    void load();
   };
 
   const visibleTasks = tasks.filter((t) => {
@@ -340,8 +372,9 @@ export default function TasksPage() {
     return true;
   });
 
-  const priorityTone = (p: TaskPriority) =>
-    p === "urgent" ? "orange" : p === "high" ? "violet" : p === "medium" ? "blue" : "neutral";
+  const selectedTaskBlocker = selectedTask?.blockedByTaskId
+    ? taskById.get(selectedTask.blockedByTaskId)
+    : undefined;
 
   return (
     <div className="space-y-6">
@@ -349,7 +382,7 @@ export default function TasksPage() {
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-[var(--ink)]">Tasks</h1>
           <p className="mt-1 text-sm text-[var(--muted)]">
-            Group work by project, assign across departments, track progress, and flag blockers.
+            Click any task to inspect details, dependencies, and linked design or PR context.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -535,14 +568,14 @@ export default function TasksPage() {
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 transition hover:bg-[var(--brand-soft)]/35"
+                    className="flex flex-wrap items-center justify-between gap-3 px-6 py-3.5 transition hover:bg-[var(--brand-soft)]/35"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[11px] font-bold text-[var(--muted)]">
+                        <span className="font-mono text-[11px] font-semibold text-[var(--faint)]">
                           {item.repo.split("/")[1]}#{item.number}
                         </span>
-                        <span className="truncate text-sm font-bold text-[var(--ink)]">
+                        <span className="truncate text-sm font-semibold text-[var(--ink)]">
                           {item.title}
                         </span>
                       </div>
@@ -556,11 +589,11 @@ export default function TasksPage() {
                         label={item.state}
                         tone={
                           item.state === "merged"
-                            ? "violet"
+                            ? "ink"
                             : item.state === "open"
                               ? "emerald"
                               : item.state === "draft"
-                                ? "orange"
+                                ? "amber"
                                 : "neutral"
                         }
                         dot
@@ -666,6 +699,7 @@ export default function TasksPage() {
             </div>
           )}
 
+          {/* Linear-style low-noise task list */}
           <div className="asha-card overflow-hidden">
             {visibleTasks.length > 0 ? (
               <div className="divide-y divide-[var(--border)]">
@@ -674,97 +708,108 @@ export default function TasksPage() {
                     ? taskById.get(task.blockedByTaskId)
                     : undefined;
                   const isBlocked = Boolean(blocker && blocker.status !== "done");
+                  const pm = PRIORITY_META[task.priority];
+
                   return (
                     <div
                       key={task.id}
-                      className="flex flex-col gap-3 px-6 py-4 transition hover:bg-[var(--brand-soft)]/35 sm:flex-row sm:items-center sm:justify-between"
+                      onClick={() => setSelectedTaskId(task.id)}
+                      className="flex cursor-pointer flex-col gap-2.5 px-5 py-3.5 transition hover:bg-[var(--brand-soft)]/35 sm:flex-row sm:items-center sm:gap-4"
                     >
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-bold text-[var(--ink)]">{task.title}</p>
-                          <StatusBadge label={task.department} tone="neutral" />
-                          {task.sprint && (
-                            <span className="rounded-full bg-[var(--brand-soft)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--ink)]">
-                              {task.sprint}
-                            </span>
+                      {/* 1. Status glyph + 2. Focal title & quiet metadata */}
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handlePatch(task.id, { status: NEXT_STATUS[task.status] });
+                          }}
+                          title="Cycle status"
+                          aria-label={`Cycle status for ${task.title}`}
+                          className="mt-0.5 shrink-0 rounded-full p-0.5 transition hover:bg-[var(--brand-soft)]"
+                        >
+                          <StatusGlyph status={task.status} />
+                        </button>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p
+                              className={`text-sm font-semibold ${
+                                task.status === "done"
+                                  ? "text-[var(--muted)] line-through"
+                                  : "text-[var(--ink)]"
+                              }`}
+                            >
+                              {task.title}
+                            </p>
+                            {isBlocked && (
+                              <span
+                                title={`Blocked by: ${blocker?.title}`}
+                                className="inline-flex items-center gap-1 rounded-full bg-[var(--danger)]/10 px-2 py-0.5 text-[10.5px] font-semibold text-[var(--danger)]"
+                              >
+                                <AlertCircle className="h-2.5 w-2.5" />
+                                Blocked
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
+                            <span>Dept: {task.department}</span>
+                            {task.sprint ? <span> · Project: {task.sprint}</span> : null}
+                            <span> · {task.assigneeName}</span>
+                            {task.dueDate ? <span> · Due {formatShortDate(task.dueDate)}</span> : null}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* 3. Uniform quiet right-aligned signals */}
+                      <div
+                        className="flex shrink-0 items-center gap-3 pl-7 sm:pl-0"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center gap-1">
+                          {isValidFigmaUrl(task.figmaUrl) && (
+                            <a
+                              href={task.figmaUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Open Figma"
+                              aria-label="Open Figma link"
+                              className="rounded-lg p-1.5 text-[var(--faint)] transition hover:bg-[var(--brand-soft)] hover:text-[var(--ink)]"
+                            >
+                              <Layers className="h-3.5 w-3.5" />
+                            </a>
+                          )}
+                          {task.githubUrl && (
+                            <a
+                              href={task.githubUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Open GitHub"
+                              aria-label="Open GitHub link"
+                              className="rounded-lg p-1.5 text-[var(--faint)] transition hover:bg-[var(--brand-soft)] hover:text-[var(--ink)]"
+                            >
+                              <GitBranch className="h-3.5 w-3.5" />
+                            </a>
                           )}
                         </div>
 
-                        <p className="text-xs text-[var(--muted)]">
-                          {task.assigneeName}
-                          {task.dueDate ? ` · due ${formatShortDate(task.dueDate)}` : ""}
-                        </p>
-
-                        {(isValidFigmaUrl(task.figmaUrl) || task.githubUrl) && (
-                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                            {isValidFigmaUrl(task.figmaUrl) && (
-                              <a
-                                href={task.figmaUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--ink)] hover:bg-[var(--brand-soft)]"
-                              >
-                                <Layers className="h-2.5 w-2.5" /> Figma{" "}
-                                <ExternalLink className="h-2.5 w-2.5" />
-                              </a>
-                            )}
-                            {task.githubUrl && (
-                              <a
-                                href={task.githubUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-2.5 py-0.5 text-[10px] font-bold text-[var(--ink)] hover:bg-[var(--brand-soft)]"
-                              >
-                                <GitBranch className="h-2.5 w-2.5" /> GitHub{" "}
-                                <ExternalLink className="h-2.5 w-2.5" />
-                              </a>
-                            )}
-                          </div>
-                        )}
-
-                        {blocker && (
-                          <div
-                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                              isBlocked
-                                ? "bg-[var(--danger)]/12 text-[var(--danger)]"
-                                : "bg-[var(--ok)]/12 text-[var(--ok)]"
-                            }`}
-                          >
-                            {isBlocked ? (
-                              <AlertCircle className="h-3 w-3" />
-                            ) : (
-                              <CheckCircle2 className="h-3 w-3" />
-                            )}
-                            <span>
-                              {isBlocked ? "Blocked by: " : "Cleared: "}
-                              {blocker.title}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusBadge label={task.priority} tone={priorityTone(task.priority)} />
-                        <select
-                          value={task.progress}
-                          onChange={(e) =>
-                            handlePatch(task.id, { progress: Number(e.target.value) })
-                          }
-                          aria-label="Progress"
-                          className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-2.5 py-1 text-[11px] font-bold text-[var(--ink)] outline-none tabular-nums"
+                        <span
+                          className={`inline-flex w-16 items-center gap-1.5 text-[11px] font-semibold ${pm.textClass}`}
                         >
-                          {PROGRESS_STEPS.map((pct) => (
-                            <option key={pct} value={pct}>
-                              {pct}%
-                            </option>
-                          ))}
-                        </select>
+                          {pm.dotClass && (
+                            <span className={`h-1.5 w-1.5 rounded-full ${pm.dotClass}`} />
+                          )}
+                          {pm.label}
+                        </span>
+
                         <select
                           value={task.status}
                           onChange={(e) =>
-                            handlePatch(task.id, { status: e.target.value as TaskStatus })
+                            void handlePatch(task.id, { status: e.target.value as TaskStatus })
                           }
-                          className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-[11px] font-bold text-[var(--ink)] outline-none"
+                          aria-label="Task status"
+                          className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] outline-none"
                         >
                           {STATUSES.map((s) => (
                             <option key={s.id} value={s.id}>
@@ -772,14 +817,6 @@ export default function TasksPage() {
                             </option>
                           ))}
                         </select>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(task.id)}
-                          className="rounded-full p-1.5 text-[var(--faint)] hover:bg-[#ff6a3d]/10 hover:text-[#ff6a3d]"
-                          aria-label="Delete task"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
                       </div>
                     </div>
                   );
@@ -802,6 +839,263 @@ export default function TasksPage() {
             )}
           </div>
         </>
+      )}
+
+      {/* Task Detail Drawer (progressive disclosure for full details & edits) */}
+      {selectedTask && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-[var(--ink)]/35 backdrop-blur-[2px]"
+            onClick={() => setSelectedTaskId(null)}
+          />
+          <aside className="relative z-10 flex h-full w-full max-w-md flex-col bg-[var(--panel)] shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--border)] px-6 py-4">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-[var(--faint)]">
+                  Dept: {selectedTask.department}
+                  {selectedTask.sprint ? ` · Project: ${selectedTask.sprint}` : ""}
+                </p>
+                <h2 className="mt-1 text-base font-extrabold text-[var(--ink)]">
+                  {selectedTask.title}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedTaskId(null)}
+                className="rounded-full p-1.5 text-[var(--muted)] hover:bg-[var(--brand-soft)]"
+                aria-label="Close drawer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+              {selectedTaskBlocker && (
+                <div
+                  className={`flex items-center gap-2 rounded-2xl px-3.5 py-2.5 text-xs font-semibold ${
+                    selectedTaskBlocker.status !== "done"
+                      ? "bg-[var(--danger)]/10 text-[var(--danger)]"
+                      : "bg-[var(--ok)]/10 text-[var(--ok)]"
+                  }`}
+                >
+                  {selectedTaskBlocker.status !== "done" ? (
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {selectedTaskBlocker.status !== "done" ? "Blocked by: " : "Cleared blocker: "}
+                    {selectedTaskBlocker.title}
+                  </span>
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1.5 block text-[11px] font-bold text-[var(--muted)]">
+                  Notes
+                </label>
+                <textarea
+                  rows={3}
+                  value={selectedTask.description}
+                  onChange={(e) =>
+                    void handlePatch(selectedTask.id, { description: e.target.value })
+                  }
+                  placeholder="Add context or acceptance criteria..."
+                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-xs leading-relaxed outline-none focus:border-[var(--ink)]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[var(--muted)]">
+                    Status
+                  </label>
+                  <select
+                    value={selectedTask.status}
+                    onChange={(e) =>
+                      void handlePatch(selectedTask.id, { status: e.target.value as TaskStatus })
+                    }
+                    className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold outline-none"
+                  >
+                    {STATUSES.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[var(--muted)]">
+                    Priority
+                  </label>
+                  <select
+                    value={selectedTask.priority}
+                    onChange={(e) =>
+                      void handlePatch(selectedTask.id, {
+                        priority: e.target.value as TaskPriority,
+                      })
+                    }
+                    className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold outline-none"
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="urgent">Urgent</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[var(--muted)]">
+                    Department
+                  </label>
+                  <select
+                    value={selectedTask.department}
+                    onChange={(e) =>
+                      void handlePatch(selectedTask.id, {
+                        department: e.target.value as Department,
+                      })
+                    }
+                    className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold outline-none"
+                  >
+                    {AGILE_DEPARTMENTS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[var(--muted)]">
+                    Project
+                  </label>
+                  <input
+                    value={selectedTask.sprint}
+                    onChange={(e) =>
+                      void handlePatch(selectedTask.id, { sprint: e.target.value })
+                    }
+                    placeholder="Project name"
+                    className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-xs outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[var(--muted)]">
+                    Assignee
+                  </label>
+                  <select
+                    value={selectedTask.assigneeName}
+                    onChange={(e) => {
+                      const nextName = e.target.value;
+                      const found = members.find((m) => m.fullName === nextName);
+                      void handlePatch(selectedTask.id, {
+                        assigneeName: nextName,
+                        assigneeEmail: found?.email || "",
+                      });
+                    }}
+                    className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold outline-none"
+                  >
+                    <option value="Unassigned">Unassigned</option>
+                    {members.map((m) => (
+                      <option key={m.id} value={m.fullName}>
+                        {m.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-bold text-[var(--muted)]">
+                    Due date
+                  </label>
+                  <input
+                    type="date"
+                    value={selectedTask.dueDate}
+                    onChange={(e) =>
+                      void handlePatch(selectedTask.id, { dueDate: e.target.value })
+                    }
+                    className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-xs outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-[var(--muted)]">
+                  Blocked by
+                </label>
+                <select
+                  value={selectedTask.blockedByTaskId || ""}
+                  onChange={(e) =>
+                    void handlePatch(selectedTask.id, {
+                      blockedByTaskId: e.target.value || null,
+                    })
+                  }
+                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-xs outline-none"
+                >
+                  <option value="">No blocker</option>
+                  {tasks
+                    .filter((t) => t.id !== selectedTask.id)
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="space-y-2.5">
+                <label className="block text-[11px] font-bold text-[var(--muted)]">
+                  Links
+                </label>
+                <input
+                  type="url"
+                  value={selectedTask.figmaUrl || ""}
+                  onChange={(e) =>
+                    void handlePatch(selectedTask.id, {
+                      figmaUrl: e.target.value.trim() || undefined,
+                    })
+                  }
+                  placeholder="Figma URL"
+                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 text-xs outline-none"
+                />
+                <input
+                  type="url"
+                  value={selectedTask.githubUrl || ""}
+                  onChange={(e) =>
+                    void handlePatch(selectedTask.id, {
+                      githubUrl: e.target.value.trim() || undefined,
+                    })
+                  }
+                  placeholder="GitHub PR / Issue URL"
+                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 text-xs outline-none"
+                />
+              </div>
+
+              {selectedTask.figmaUrl && isValidFigmaUrl(selectedTask.figmaUrl) && (
+                <FigmaEmbed url={selectedTask.figmaUrl} title={selectedTask.title} />
+              )}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-[var(--border)] px-6 py-4">
+              <button
+                type="button"
+                onClick={() => void handleDelete(selectedTask.id)}
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-[var(--danger)] transition hover:bg-[var(--danger)]/10"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete task
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedTaskId(null)}
+                className="asha-btn px-5 py-2 text-xs"
+              >
+                Done
+              </button>
+            </div>
+          </aside>
+        </div>
       )}
 
       <Modal
