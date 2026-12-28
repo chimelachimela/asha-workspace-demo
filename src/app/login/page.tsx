@@ -40,11 +40,12 @@ export default function LoginPage() {
     <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
       <div className="asha-card asha-page-fade w-full max-w-sm p-8">
         <div className="flex flex-col items-center text-center">
-          <h1 className="sr-only">asha workspace</h1>
+          <h1 className="sr-only">backdesk</h1>
           <AshaLogo
-            className="h-8 w-auto"
+            className="h-7 w-auto"
             showWorkspace
-            workspaceClassName="text-[23px] pb-[4px]"
+            suffix="backdesk"
+            workspaceClassName="text-[20px]"
           />
           <p className="mt-4 text-sm leading-relaxed text-[var(--muted)]">
             Explore the interactive workspace as Founder — switch to Ops or Member anytime from the sidebar.

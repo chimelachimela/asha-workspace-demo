@@ -18,6 +18,9 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Settings,
+  Trash2,
+  Upload,
   UserCog,
   Users,
   Wallet,
@@ -28,9 +31,12 @@ import {
   createOrganization,
   DEMO_RESET_EVENT,
   DEMO_UPDATED_EVENT,
+  loadDemoState,
   loadMultiOrgStore,
+  OPEN_WORKSPACE_SETTINGS_EVENT,
   resetDemoState,
   switchActiveOrg,
+  updateWorkspaceConfig,
 } from "@/lib/demo-client-store";
 import type { TechStackPreset, UserRole, WorkspaceCurrency } from "@/lib/types";
 import { cn, isFullAccessRole, ROLE_META } from "@/lib/utils";
@@ -118,7 +124,10 @@ interface OrgSummary {
   id: string;
   slug: string;
   name: string;
+  tagline: string;
   currency: WorkspaceCurrency;
+  logoDataUrl?: string;
+  logoAutoInvertDark?: boolean;
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -130,16 +139,51 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [justReset, setJustReset] = useState(false);
   const [activeOrgId, setActiveOrgId] = useState("org_asha");
   const [orgs, setOrgs] = useState<OrgSummary[]>([
-    { id: "org_asha", slug: "asha-studio", name: "Asha", currency: "NGN" },
+    {
+      id: "org_asha",
+      slug: "asha-studio",
+      name: "Asha",
+      tagline: "Product Operations",
+      currency: "NGN",
+    },
   ]);
   const [orgMenuOpen, setOrgMenuOpen] = useState(false);
   const [newOrgOpen, setNewOrgOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [logoError, setLogoError] = useState("");
+  const [settingsForm, setSettingsForm] = useState<{
+    name: string;
+    tagline: string;
+    currency: WorkspaceCurrency;
+    logoDataUrl: string;
+    logoAutoInvertDark: boolean;
+  }>({
+    name: "Asha",
+    tagline: "Product Operations",
+    currency: "NGN",
+    logoDataUrl: "",
+    logoAutoInvertDark: true,
+  });
   const [newOrgForm, setNewOrgForm] = useState({
     name: "",
     tagline: "",
     currency: "USD" as WorkspaceCurrency,
     stack: "nextjs" as TechStackPreset,
   });
+
+  const openBrandingSettings = () => {
+    const ws = loadDemoState().workspace;
+    setLogoError("");
+    setSettingsForm({
+      name: ws.name,
+      tagline: ws.tagline,
+      currency: ws.currency,
+      logoDataUrl: ws.logoDataUrl || "",
+      logoAutoInvertDark: ws.logoAutoInvertDark !== false,
+    });
+    setOrgMenuOpen(false);
+    setSettingsOpen(true);
+  };
 
   useEffect(() => {
     const syncOrgs = () => {
@@ -150,17 +194,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           id: o.workspace.id,
           slug: o.workspace.slug,
           name: o.workspace.name,
+          tagline: o.workspace.tagline,
           currency: o.workspace.currency,
+          logoDataUrl: o.workspace.logoDataUrl,
+          logoAutoInvertDark: o.workspace.logoAutoInvertDark,
         }))
       );
     };
+    const onOpenSettings = () => openBrandingSettings();
     const id = window.setTimeout(syncOrgs, 0);
     window.addEventListener(DEMO_RESET_EVENT, syncOrgs);
     window.addEventListener(DEMO_UPDATED_EVENT, syncOrgs);
+    window.addEventListener(OPEN_WORKSPACE_SETTINGS_EVENT, onOpenSettings);
     return () => {
       window.clearTimeout(id);
       window.removeEventListener(DEMO_RESET_EVENT, syncOrgs);
       window.removeEventListener(DEMO_UPDATED_EVENT, syncOrgs);
+      window.removeEventListener(OPEN_WORKSPACE_SETTINGS_EVENT, onOpenSettings);
     };
   }, []);
 
@@ -203,7 +253,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const currentPageLabel =
     Object.values(NAV_MAP).find((n) =>
       n.href === "/" ? pathname === "/" : pathname.startsWith(n.href)
-    )?.label ?? `${workspaceName.toLowerCase()} workspace`;
+    )?.label ?? `${workspaceName.toLowerCase()} backdesk`;
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -240,9 +290,83 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     router.push("/connections");
   };
 
+  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setLogoError("");
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 500 * 1024) {
+      setLogoError("Logo file must be 500 KB or smaller.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setSettingsForm((prev) => ({ ...prev, logoDataUrl: reader.result as string }));
+      }
+    };
+    reader.onerror = () => setLogoError("Could not read image file.");
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateWorkspaceConfig({
+      name: settingsForm.name,
+      tagline: settingsForm.tagline,
+      currency: settingsForm.currency,
+      logoDataUrl: settingsForm.logoDataUrl,
+      logoAutoInvertDark: settingsForm.logoAutoInvertDark,
+    });
+    setSettingsOpen(false);
+  };
+
+  const renderBrandLockup = (
+    name: string,
+    logoDataUrl?: string,
+    logoAutoInvertDark?: boolean
+  ) => {
+    if (logoDataUrl) {
+      return (
+        <span className="inline-flex min-w-0 items-center gap-2">
+          <img
+            src={logoDataUrl}
+            alt={name}
+            className={cn(
+              "h-6 w-auto max-w-[116px] shrink-0 object-contain",
+              logoAutoInvertDark !== false && "dark:invert"
+            )}
+          />
+          <span className="shrink-0 text-[15px] font-semibold lowercase leading-none tracking-tight text-[var(--muted)]">
+            backdesk
+          </span>
+        </span>
+      );
+    }
+    if (name.toLowerCase() === "asha") {
+      return (
+        <AshaLogo
+          className="h-5 w-auto"
+          showWorkspace
+          suffix="backdesk"
+          workspaceClassName="text-[15px]"
+        />
+      );
+    }
+    return (
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <span className="truncate text-[17px] font-extrabold lowercase leading-none tracking-tight text-[var(--ink)]">
+          {name}
+        </span>
+        <span className="shrink-0 text-[14.5px] font-semibold lowercase leading-none tracking-tight text-[var(--muted)]">
+          backdesk
+        </span>
+      </span>
+    );
+  };
+
   const SidebarInner = (
     <div className="flex h-full flex-col gap-4 px-4 py-6">
-      {/* Brand + Multi-Tenant Org Switcher */}
+      {/* Brand + Multi-Tenant Org Switcher (vertically centered lockup) */}
       <div className="relative px-1">
         <div className="flex items-center justify-between gap-2">
           <button
@@ -250,23 +374,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             onClick={() => setOrgMenuOpen((prev) => !prev)}
             className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[14px] px-2 py-1.5 text-left transition hover:bg-[var(--brand-soft)]/70"
             aria-expanded={orgMenuOpen}
-            aria-label="Switch organization"
+            aria-label="Switch organization or customize branding"
           >
-            {workspaceName.toLowerCase() === "asha" ? (
-              <AshaLogo
-                className="h-6 w-auto"
-                showWorkspace
-                workspaceClassName="text-[17.25px] pb-[3px]"
-              />
-            ) : (
-              <span className="inline-flex min-w-0 items-end gap-1.5">
-                <span className="truncate text-[18px] font-extrabold lowercase leading-none tracking-tight text-[var(--ink)]">
-                  {workspaceName}
-                </span>
-                <span className="shrink-0 pb-[1px] text-[14px] font-semibold lowercase leading-none tracking-tight text-[var(--muted)]">
-                  workspace
-                </span>
-              </span>
+            {renderBrandLockup(
+              workspaceName,
+              activeOrg?.logoDataUrl,
+              activeOrg?.logoAutoInvertDark
             )}
             <ChevronDown
               className={cn(
@@ -317,7 +430,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 );
               })}
             </div>
-            <div className="mt-1 border-t border-[var(--border)] pt-1">
+            <div className="mt-1 space-y-0.5 border-t border-[var(--border)] pt-1">
+              <button
+                type="button"
+                onClick={openBrandingSettings}
+                className="flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left text-xs font-semibold text-[var(--muted)] transition hover:bg-[var(--paper)] hover:text-[var(--ink)]"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                Branding & Settings
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -520,11 +641,141 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
 
+      {/* Shared Branding & Workspace Settings Modal (Logo upload + name + currency) */}
+      <Modal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        title="Branding & Settings"
+        description="Upload your product logo and customize how Backdesk displays your workspace."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleSaveSettings} className="space-y-4">
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-[var(--ink)]">
+              Brand logo (SVG, PNG, JPG, WebP · max 500 KB)
+            </label>
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--paper)] px-4 py-3.5">
+              {renderBrandLockup(
+                settingsForm.name || "Brand",
+                settingsForm.logoDataUrl || undefined,
+                settingsForm.logoAutoInvertDark
+              )}
+              <span className="text-[10.5px] font-medium text-[var(--faint)]">Live preview</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="asha-btn-ghost cursor-pointer px-3.5 py-2 text-xs">
+                <Upload className="h-3.5 w-3.5" />
+                {settingsForm.logoDataUrl ? "Replace logo" : "Upload logo"}
+                <input
+                  type="file"
+                  accept="image/svg+xml,image/png,image/jpeg,image/webp"
+                  onChange={handleLogoUpload}
+                  className="hidden"
+                />
+              </label>
+              {settingsForm.logoDataUrl && (
+                <button
+                  type="button"
+                  onClick={() => setSettingsForm((prev) => ({ ...prev, logoDataUrl: "" }))}
+                  className="inline-flex items-center gap-1 rounded-full px-3 py-2 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger)]/10"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove
+                </button>
+              )}
+            </div>
+
+            {logoError && (
+              <p className="text-xs font-semibold text-[var(--danger)]">{logoError}</p>
+            )}
+
+            <label className="flex items-center gap-2 pt-0.5 text-xs text-[var(--muted)]">
+              <input
+                type="checkbox"
+                checked={settingsForm.logoAutoInvertDark}
+                onChange={(e) =>
+                  setSettingsForm((prev) => ({
+                    ...prev,
+                    logoAutoInvertDark: e.target.checked,
+                  }))
+                }
+                className="rounded border-[var(--border-strong)]"
+              />
+              Auto-invert monochrome logo in dark mode
+            </label>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[var(--ink)]">
+              Workspace / Product name
+            </label>
+            <input
+              required
+              value={settingsForm.name}
+              onChange={(e) => setSettingsForm({ ...settingsForm, name: e.target.value })}
+              placeholder="e.g. Acme, Studio, Asha"
+              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[var(--ink)]">
+              Tagline
+            </label>
+            <input
+              value={settingsForm.tagline}
+              onChange={(e) => setSettingsForm({ ...settingsForm, tagline: e.target.value })}
+              placeholder="e.g. Product Operations"
+              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[var(--ink)]">
+              Display currency
+            </label>
+            <div className="grid grid-cols-4 gap-2">
+              {CURRENCY_OPTIONS.map((cur) => {
+                const active = settingsForm.currency === cur;
+                return (
+                  <button
+                    key={cur}
+                    type="button"
+                    onClick={() => setSettingsForm({ ...settingsForm, currency: cur })}
+                    className={`rounded-xl border py-2 text-xs font-bold transition ${
+                      active
+                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
+                        : "border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {cur}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(false)}
+              className="asha-btn-ghost px-4 py-2 text-xs"
+            >
+              Cancel
+            </button>
+            <button type="submit" className="asha-btn px-5 py-2 text-xs">
+              Save branding
+            </button>
+          </div>
+        </form>
+      </Modal>
+
       <Modal
         open={newOrgOpen}
         onClose={() => setNewOrgOpen(false)}
         title="Create Organization Workspace"
-        description="Spin up a fresh, stack-agnostic workspace and grab your Agent Setup Kit."
+        description="Spin up a fresh, stack-agnostic Backdesk workspace and grab your Agent Setup Kit."
         maxWidthClass="max-w-md"
       >
         <form onSubmit={handleCreateOrg} className="space-y-4">

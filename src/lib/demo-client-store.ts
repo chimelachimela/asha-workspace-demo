@@ -48,6 +48,7 @@ const STORAGE_KEY_V2 = "asha_workspace_demo_v2";
 const STORAGE_KEY_V1 = "asha_workspace_demo_v1";
 export const DEMO_RESET_EVENT = "asha-demo-reset";
 export const DEMO_UPDATED_EVENT = "asha-demo-updated";
+export const OPEN_WORKSPACE_SETTINGS_EVENT = "asha-open-workspace-settings";
 
 function isValidOrgData(raw: unknown): raw is DemoState {
   if (!raw || typeof raw !== "object") return false;
@@ -209,6 +210,14 @@ export function updateWorkspaceConfig(patch: Partial<WorkspaceConfig>): Workspac
     tagline: patch.tagline !== undefined ? patch.tagline.trim() : state.workspace.tagline,
     currency: patch.currency ?? state.workspace.currency,
     stack: patch.stack ?? state.workspace.stack,
+    logoDataUrl:
+      patch.logoDataUrl !== undefined
+        ? patch.logoDataUrl || undefined
+        : state.workspace.logoDataUrl,
+    logoAutoInvertDark:
+      patch.logoAutoInvertDark !== undefined
+        ? patch.logoAutoInvertDark
+        : state.workspace.logoAutoInvertDark,
   };
   saveDemoState({ ...state, workspace: next });
   return next;

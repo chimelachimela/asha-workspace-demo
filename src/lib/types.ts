@@ -50,6 +50,8 @@ export interface WorkspaceConfig {
   stack: TechStackPreset;
   ingestKey: string;
   webhookSecret: string;
+  logoDataUrl?: string;
+  logoAutoInvertDark?: boolean;
 }
 
 export interface IntegrationStatus {

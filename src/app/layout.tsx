@@ -4,9 +4,9 @@ import { RoleProvider } from "@/components/RoleContext";
 import { AppShell } from "@/components/AppShell";
 
 export const metadata: Metadata = {
-  title: "Asha Workspace — Portfolio Demo",
+  title: "Backdesk — Product Operations Workspace",
   description:
-    "Interactive portfolio demo of Asha Workspace featuring monochrome liquid-glass design, role-based navigation, tasks, reports, finance, CRM, support, email, and docs.",
+    "Plug-and-play monochrome liquid-glass product operations workspace for metrics, tasks, reports, docs, finance, CRM, support, email, and team.",
   icons: {
     icon: [
       { url: "/favicon-light.svg", type: "image/svg+xml", media: "(prefers-color-scheme: light)" },

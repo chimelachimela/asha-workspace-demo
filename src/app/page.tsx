@@ -2,26 +2,20 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Plug, RefreshCw, Settings2 } from "lucide-react";
+import { ArrowUpRight, Plug, RefreshCw, Settings } from "lucide-react";
 import {
   DEMO_RESET_EVENT,
   DEMO_UPDATED_EVENT,
   getOverviewData,
   loadDemoState,
-  updateWorkspaceConfig,
+  OPEN_WORKSPACE_SETTINGS_EVENT,
 } from "@/lib/demo-client-store";
-import type {
-  OverviewResponse,
-  WorkspaceConfig,
-  WorkspaceCurrency,
-} from "@/lib/types";
+import type { OverviewResponse, WorkspaceConfig } from "@/lib/types";
 import { formatBytes, formatCurrency } from "@/lib/utils";
-import { Modal } from "@/components/Modal";
 import { StatusBadge } from "@/components/StatusBadge";
 
 type MetricKey = "users" | "projects" | "imagekit" | "finance";
 const METRIC_KEYS: MetricKey[] = ["users", "projects", "imagekit", "finance"];
-const CURRENCIES: WorkspaceCurrency[] = ["NGN", "USD", "GBP", "EUR"];
 
 function formatDuration(seconds: number): string {
   if (!seconds || seconds <= 0) return "0s";
@@ -38,12 +32,6 @@ export default function OverviewPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<MetricKey[]>([]);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsForm, setSettingsForm] = useState({
-    name: "",
-    tagline: "",
-    currency: "NGN" as WorkspaceCurrency,
-  });
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -96,21 +84,7 @@ export default function OverviewPage() {
   };
 
   const openSettings = () => {
-    if (!workspace) return;
-    setSettingsForm({
-      name: workspace.name,
-      tagline: workspace.tagline,
-      currency: workspace.currency,
-    });
-    setSettingsOpen(true);
-  };
-
-  const handleSaveSettings = (e: React.FormEvent) => {
-    e.preventDefault();
-    const updated = updateWorkspaceConfig(settingsForm);
-    setWorkspace(updated);
-    setData(getOverviewData(loadDemoState()));
-    setSettingsOpen(false);
+    window.dispatchEvent(new CustomEvent(OPEN_WORKSPACE_SETTINGS_EVENT));
   };
 
   if (loading || !data || !workspace) {
@@ -251,10 +225,10 @@ export default function OverviewPage() {
             type="button"
             onClick={openSettings}
             className="asha-btn-ghost ml-1 p-2 text-[var(--muted)] hover:text-[var(--ink)]"
-            aria-label="Workspace settings"
-            title="Workspace settings (name, tagline, currency)"
+            aria-label="Branding and workspace settings"
+            title="Branding & Settings (logo, name, tagline, currency)"
           >
-            <Settings2 className="h-3.5 w-3.5" />
+            <Settings className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
@@ -360,76 +334,6 @@ export default function OverviewPage() {
           )}
         </div>
       </section>
-
-      <Modal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        title="Workspace Settings"
-        description="Customize branding and default display currency — updates live across the workspace."
-        maxWidthClass="max-w-md"
-      >
-        <form onSubmit={handleSaveSettings} className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[var(--ink)]">
-              Workspace / Product name
-            </label>
-            <input
-              required
-              value={settingsForm.name}
-              onChange={(e) => setSettingsForm({ ...settingsForm, name: e.target.value })}
-              placeholder="e.g. Acme, Studio, Asha"
-              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[var(--ink)]">
-              Tagline
-            </label>
-            <input
-              value={settingsForm.tagline}
-              onChange={(e) => setSettingsForm({ ...settingsForm, tagline: e.target.value })}
-              placeholder="e.g. Product Operations"
-              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[var(--ink)]">
-              Display currency
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {CURRENCIES.map((cur) => {
-                const active = settingsForm.currency === cur;
-                return (
-                  <button
-                    key={cur}
-                    type="button"
-                    onClick={() => setSettingsForm({ ...settingsForm, currency: cur })}
-                    className={`rounded-xl border py-2 text-xs font-bold transition ${
-                      active
-                        ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-contrast)]"
-                        : "border-[var(--border-strong)] bg-[var(--panel)] text-[var(--muted)] hover:text-[var(--ink)]"
-                    }`}
-                  >
-                    {cur}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(false)}
-              className="asha-btn-ghost px-4 py-2 text-xs"
-            >
-              Cancel
-            </button>
-            <button type="submit" className="asha-btn px-5 py-2 text-xs">
-              Save settings
-            </button>
-          </div>
-        </form>
-      </Modal>
     </div>
   );
 }

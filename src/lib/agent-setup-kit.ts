@@ -125,9 +125,9 @@ export function generateConnectKitMarkdown(params: {
     })
     .join("\n");
 
-  return `# WORKSPACE_CONNECT.md — ${orgName}
+  return `# WORKSPACE_CONNECT.md — ${orgName} (Backdesk)
 
-> Hand this file to your coding agent (Antigravity, Cursor, Claude Code, Codex) to connect **${orgName}**'s codebase to this workspace.
+> Hand this file to your coding agent (Antigravity, Cursor, Claude Code, Codex) to connect **${orgName}**'s codebase to your Backdesk workspace.
 > **Works with any backend or database** (Supabase, Firebase, Postgres, MongoDB, Rails, FastAPI, Node, custom).
 
 ## 1. Environment Variables (Never Commit Secrets)
