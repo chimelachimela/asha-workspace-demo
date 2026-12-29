@@ -1,18 +1,21 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, Sparkles } from "lucide-react";
+import { ArrowRight, ExternalLink, Eye, EyeOff, Sparkles } from "lucide-react";
 import type { WorkspaceCurrency } from "@/lib/types";
 import { BrandLogo } from "@/components/BrandLogo";
 import { useRole } from "@/components/RoleContext";
 
 const CURRENCIES: WorkspaceCurrency[] = ["USD", "NGN", "GBP", "EUR"];
+const SELF_HOST_URL =
+  "https://github.com/chimelachimela/backdesk#self-host-on-your-own-cloudflare-account-0";
 
 export default function LoginPage() {
   const router = useRouter();
   const { refreshUser } = useRole();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [allowPublicSignup, setAllowPublicSignup] = useState(true);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
@@ -23,6 +26,23 @@ export default function LoginPage() {
   const [fullName, setFullName] = useState("");
   const [orgName, setOrgName] = useState("");
   const [currency, setCurrency] = useState<WorkspaceCurrency>("USD");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/config", { cache: "no-store" })
+      .then((res) =>
+        res.ok ? (res.json() as Promise<{ allowPublicSignup?: boolean }>) : null
+      )
+      .then((json) => {
+        if (active && json && typeof json.allowPublicSignup === "boolean") {
+          setAllowPublicSignup(json.allowPublicSignup);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,109 +148,140 @@ export default function LoginPage() {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
-          {error && (
-            <div className="rounded-[14px] bg-[var(--danger)]/12 px-4 py-2.5 text-xs font-semibold text-[var(--danger)]">
-              {error}
-            </div>
-          )}
-
-          {mode === "signup" && (
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-[var(--ink)]">Full name</label>
-              <input
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Adaeze Okafor"
-                className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
-              />
-            </div>
-          )}
-
-          <div className="space-y-1">
-            <label className="block text-xs font-semibold text-[var(--ink)]">Email</label>
-            <input
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@company.com"
-              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="block text-xs font-semibold text-[var(--ink)]">Password</label>
-            <div className="relative">
-              <input
-                type={showPassword ? "text" : "password"}
-                required
-                minLength={mode === "signup" ? 8 : 1}
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === "signup" ? "At least 8 characters" : "Enter password"}
-                className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] py-2.5 pl-4 pr-10 text-sm outline-none focus:border-[var(--ink)]"
-              />
+        {mode === "signup" && !allowPublicSignup ? (
+          <div className="mt-5 space-y-3.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] p-5 text-center">
+            <p className="text-sm font-bold text-[var(--ink)]">
+              Showcase &amp; Demo Instance
+            </p>
+            <p className="text-xs leading-relaxed text-[var(--muted)]">
+              Public account signups are turned off on this link. Explore instantly with the 1-click demo, or run your own private copy of Backdesk free.
+            </p>
+            <div className="flex flex-col gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--ink)]"
+                onClick={handleEnterDemo}
+                disabled={demoLoading}
+                className="bd-btn w-full py-2.5 text-xs disabled:opacity-60"
               >
-                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {demoLoading ? "Opening demo..." : "Enter Demo Workspace"}
+                {!demoLoading && <ArrowRight className="h-3.5 w-3.5" />}
               </button>
+              <a
+                href={SELF_HOST_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="bd-btn-ghost w-full py-2.5 text-xs"
+              >
+                Self-host free on Cloudflare
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
             </div>
           </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
+            {error && (
+              <div className="rounded-[14px] bg-[var(--danger)]/12 px-4 py-2.5 text-xs font-semibold text-[var(--danger)]">
+                {error}
+              </div>
+            )}
 
-          {mode === "signup" && (
-            <div className="grid grid-cols-[1fr_104px] gap-2.5">
+            {mode === "signup" && (
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[var(--ink)]">
-                  Product / Org name
-                </label>
+                <label className="block text-xs font-semibold text-[var(--ink)]">Full name</label>
                 <input
                   required
-                  value={orgName}
-                  onChange={(e) => setOrgName(e.target.value)}
-                  placeholder="Acme Studio"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Adaeze Okafor"
                   className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
                 />
               </div>
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[var(--ink)]">Currency</label>
-                <select
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value as WorkspaceCurrency)}
-                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-2.5 text-sm outline-none"
+            )}
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[var(--ink)]">Email</label>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@company.com"
+                className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[var(--ink)]">Password</label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={mode === "signup" ? 8 : 1}
+                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={mode === "signup" ? "At least 8 characters" : "Enter password"}
+                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] py-2.5 pl-4 pr-10 text-sm outline-none focus:border-[var(--ink)]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--ink)]"
                 >
-                  {CURRENCIES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
               </div>
             </div>
-          )}
 
-          <button
-            type="submit"
-            disabled={loading || demoLoading}
-            className="bd-btn w-full py-3 text-sm disabled:opacity-60"
-          >
-            {loading
-              ? mode === "signup"
-                ? "Creating workspace..."
-                : "Signing in..."
-              : mode === "signup"
-                ? "Create Workspace"
-                : "Sign In"}
-            {!loading && <ArrowRight className="h-4 w-4" />}
-          </button>
-        </form>
+            {mode === "signup" && (
+              <div className="grid grid-cols-[1fr_104px] gap-2.5">
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[var(--ink)]">
+                    Product / Org name
+                  </label>
+                  <input
+                    required
+                    value={orgName}
+                    onChange={(e) => setOrgName(e.target.value)}
+                    placeholder="Acme Studio"
+                    className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[var(--ink)]">Currency</label>
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value as WorkspaceCurrency)}
+                    className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-2.5 text-sm outline-none"
+                  >
+                    {CURRENCIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading || demoLoading}
+              className="bd-btn w-full py-3 text-sm disabled:opacity-60"
+            >
+              {loading
+                ? mode === "signup"
+                  ? "Creating workspace..."
+                  : "Signing in..."
+                : mode === "signup"
+                  ? "Create Workspace"
+                  : "Sign In"}
+              {!loading && <ArrowRight className="h-4 w-4" />}
+            </button>
+          </form>
+        )}
 
         <div className="my-5 flex items-center gap-3 text-[11px] font-medium text-[var(--faint)]">
           <div className="h-px flex-1 bg-[var(--border)]" />

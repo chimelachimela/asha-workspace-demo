@@ -9,7 +9,6 @@ import {
   Eye,
   EyeOff,
   FileCode2,
-  Plug,
   RefreshCw,
   Send,
   Sparkles,
@@ -38,7 +37,7 @@ import type {
   WorkspaceConfig,
 } from "@/lib/types";
 import { formatRelativeDate } from "@/lib/utils";
-import { FigmaIcon, GitHubIcon } from "@/components/BrandIcons";
+import { ConnectorIcon } from "@/components/BrandIcons";
 import { MarkdownView } from "@/components/MarkdownView";
 import { Modal } from "@/components/Modal";
 import { useRole } from "@/components/RoleContext";
@@ -505,13 +504,7 @@ export default function ConnectionsPage() {
                 <div className="flex w-full items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--brand-soft)] text-[var(--ink)]">
-                      {c.id === "github" ? (
-                        <GitHubIcon className="h-4 w-4" />
-                      ) : c.id === "figma" ? (
-                        <FigmaIcon className="h-4 w-4" />
-                      ) : (
-                        <Plug className="h-4 w-4" />
-                      )}
+                      <ConnectorIcon id={c.id} className="h-4 w-4" />
                     </span>
                     <div>
                       <p className="text-sm font-bold text-[var(--ink)]">{c.name}</p>

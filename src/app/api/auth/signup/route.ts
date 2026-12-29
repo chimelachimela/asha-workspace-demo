@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
-import { getD1 } from "@/lib/cf-env";
+import { getRuntimeEnv } from "@/lib/cf-env";
 import { createUserWithOrg } from "@/lib/d1-store";
 import type { TechStackPreset, WorkspaceCurrency } from "@/lib/types";
 
@@ -8,7 +8,16 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function POST(req: NextRequest) {
   try {
-    const db = await getD1();
+    const { db, allowPublicSignup } = await getRuntimeEnv();
+    if (!allowPublicSignup) {
+      return NextResponse.json(
+        {
+          error:
+            "Public signups are disabled on this showcase. Use the 1-click Demo Workspace or self-host Backdesk free on your own Cloudflare account.",
+        },
+        { status: 403 }
+      );
+    }
     if (!db) {
       return NextResponse.json(
         { error: "Database binding (D1) is unavailable in this environment." },

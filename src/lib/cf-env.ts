@@ -5,6 +5,7 @@ type RuntimeBindings = CloudflareEnv & {
   SESSION_SECRET?: string;
   CONNECTOR_ENCRYPTION_KEY?: string;
   DEMO_SESSION_SECRET?: string;
+  ALLOW_PUBLIC_SIGNUP?: string;
 };
 
 const DEV_SESSION_FALLBACK = "backdesk-local-dev-session-secret";
@@ -23,6 +24,7 @@ export async function getRuntimeEnv(): Promise<{
   db: D1Database | null;
   sessionSecret: string;
   encryptionKey: string;
+  allowPublicSignup: boolean;
 }> {
   const env = await readCloudflareEnv();
   const db = env?.DB ?? null;
@@ -36,8 +38,11 @@ export async function getRuntimeEnv(): Promise<{
     env?.CONNECTOR_ENCRYPTION_KEY ||
     process.env.CONNECTOR_ENCRYPTION_KEY ||
     DEV_ENCRYPTION_FALLBACK;
+  const rawSignupFlag =
+    env?.ALLOW_PUBLIC_SIGNUP ?? process.env.ALLOW_PUBLIC_SIGNUP;
+  const allowPublicSignup = rawSignupFlag !== "false";
 
-  return { db, sessionSecret, encryptionKey };
+  return { db, sessionSecret, encryptionKey, allowPublicSignup };
 }
 
 export async function getD1(): Promise<D1Database | null> {
