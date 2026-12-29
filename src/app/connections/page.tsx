@@ -143,6 +143,10 @@ export default function ConnectionsPage() {
   const [origin, setOrigin] = useState("https://backdesk.chimela.workers.dev");
   const [showKey, setShowKey] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
+  const [copiedMcpUrl, setCopiedMcpUrl] = useState(false);
+  const [copiedMcpConfig, setCopiedMcpConfig] = useState(false);
+  const [mcpTesting, setMcpTesting] = useState(false);
+  const [mcpStatus, setMcpStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [copiedKit, setCopiedKit] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [kitMode, setKitMode] = useState<"preview" | "raw">("preview");
@@ -361,6 +365,55 @@ export default function ConnectionsPage() {
   };
 
   const kitUrl = `${origin}/api/v1/connect-kit?org=${encodeURIComponent(workspace.slug)}&stack=${workspace.stack}`;
+  const mcpUrl = `${origin}/api/mcp`;
+  const mcpConfigJson = JSON.stringify(
+    {
+      mcpServers: {
+        backdesk: {
+          url: mcpUrl,
+          headers: {
+            Authorization: `Bearer ${workspace.ingestKey}`,
+          },
+        },
+      },
+    },
+    null,
+    2
+  );
+
+  const handleTestMcp = async () => {
+    setMcpTesting(true);
+    setMcpStatus(null);
+    try {
+      const res = await fetch("/api/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${workspace.ingestKey}`,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        result?: { tools?: unknown[] };
+        error?: { message?: string };
+      };
+      if (res.ok && Array.isArray(json.result?.tools)) {
+        setMcpStatus({
+          ok: true,
+          text: `MCP ready · ${json.result.tools.length} tools discovered`,
+        });
+      } else {
+        setMcpStatus({
+          ok: false,
+          text: json.error?.message || `MCP check returned HTTP ${res.status}.`,
+        });
+      }
+    } catch {
+      setMcpStatus({ ok: false, text: "Network error while checking MCP endpoint." });
+    } finally {
+      setMcpTesting(false);
+    }
+  };
   const connectedCount = connectors.filter((c) => c.status === "connected").length;
 
   return (
@@ -533,7 +586,72 @@ export default function ConnectionsPage() {
         </div>
       </section>
 
-      {/* Section 3: Agent Setup Kit (WORKSPACE_CONNECT.md) */}
+      {/* Section 3: Direct AI Agent Connection (MCP) */}
+      <section className="bd-card overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-[var(--border)] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="flex items-center gap-2 text-sm font-bold text-[var(--ink)]">
+              <Sparkles className="h-4 w-4 text-[#7b17e8]" />
+              Connect AI Agent (MCP)
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Let Claude, ChatGPT, Cursor, or Antigravity connect directly to{" "}
+              <strong className="text-[var(--ink)]">{workspace.name}</strong> — no prompt pasting needed.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={mcpTesting}
+              onClick={() => void handleTestMcp()}
+              className="bd-btn-ghost px-3 py-1.5 text-xs disabled:opacity-50"
+            >
+              <Send className="h-3 w-3" />
+              {mcpTesting ? "Testing..." : "Test MCP"}
+            </button>
+            <button
+              type="button"
+              onClick={() => copyText(mcpConfigJson, setCopiedMcpConfig)}
+              className="bd-chip bg-[#7b17e8] px-3.5 py-1.5 text-xs text-white"
+            >
+              {copiedMcpConfig ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedMcpConfig ? "Config Copied" : "Copy MCP Config"}
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-3 px-6 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--paper)] px-4 py-2.5">
+            <code className="break-all font-mono text-[11.5px] text-[var(--ink)]">{mcpUrl}</code>
+            <button
+              type="button"
+              onClick={() => copyText(mcpUrl, setCopiedMcpUrl)}
+              className="bd-btn-ghost shrink-0 px-3 py-1 text-[11px]"
+            >
+              {copiedMcpUrl ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+              {copiedMcpUrl ? "Copied" : "Copy URL"}
+            </button>
+          </div>
+
+          {mcpStatus && (
+            <p
+              className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${
+                mcpStatus.ok
+                  ? "bg-[var(--ok)]/10 text-[var(--ok)]"
+                  : "bg-[var(--danger)]/10 text-[var(--danger)]"
+              }`}
+            >
+              {mcpStatus.text}
+            </p>
+          )}
+
+          <p className="text-[11px] text-[var(--muted)]">
+            Exposes 8 workspace tools: overview KPIs, tasks (list &amp; create), tickets (list &amp; create), analytics events, payments, and setup kit.
+          </p>
+        </div>
+      </section>
+
+      {/* Section 4: Agent Setup Kit (WORKSPACE_CONNECT.md) */}
       <section className="bd-card overflow-hidden">
         <div className="flex flex-col gap-4 border-b border-[var(--border)] px-6 py-4">
           <div className="flex flex-wrap items-start justify-between gap-3">

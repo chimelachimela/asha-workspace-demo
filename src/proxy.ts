@@ -5,6 +5,7 @@ const PUBLIC_PATHS = [
   "/login",
   "/api/auth/",
   "/api/v1/",
+  "/api/mcp",
   "/api/analytics/ingest",
   "/api/tickets/ingest",
   "/_next/",

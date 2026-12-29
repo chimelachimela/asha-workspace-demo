@@ -51,6 +51,25 @@ npx wrangler deploy
 
 > **Optional custom domain:** Point a wildcard route like `*.backdesk.yourdomain.com` if you want per-organization subdomains (`acme.backdesk.yourdomain.com`). On free `*.workers.dev`, Cloudflare SSL supports single-level names (`your-backdesk.your-subdomain.workers.dev`).
 
+## Connect AI Agents via MCP (`/api/mcp`)
+
+Backdesk ships a built-in **Remote MCP Server** (Streamable HTTP JSON-RPC 2.0) authenticated with your workspace key (`wk_live_...` or `wk_demo_...`). Add this to Claude, Cursor, Antigravity, or any MCP-compatible client:
+
+```json
+{
+  "mcpServers": {
+    "backdesk": {
+      "url": "https://backdesk.chimela.workers.dev/api/mcp",
+      "headers": {
+        "Authorization": "Bearer wk_your_workspace_key"
+      }
+    }
+  }
+}
+```
+
+Tools exposed: `backdesk_get_overview`, `backdesk_list_tasks`, `backdesk_create_task`, `backdesk_list_tickets`, `backdesk_push_event`, `backdesk_create_ticket`, `backdesk_log_payment`, and `backdesk_get_connect_kit`.
+
 ## Design System
 
 Grounded in monochrome liquid-glass tokens (`src/app/globals.css`, `bd-*` utilities) and `.agents/skills/asha-design-system/SKILL.md`:

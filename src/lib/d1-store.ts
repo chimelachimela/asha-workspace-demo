@@ -9,7 +9,9 @@ import type {
   OrgConnector,
   PaystackTransaction,
   SupportTicket,
+  TaskItem,
   TaskPriority,
+  TaskStatus,
   TechStackPreset,
   UserRole,
   WorkspaceConfig,
@@ -915,4 +917,68 @@ export async function applyD1Ingest(
   ]);
 
   return { summary, data };
+}
+
+export async function createD1Task(
+  db: D1Database,
+  orgId: string,
+  input: {
+    title: string;
+    description?: string;
+    priority?: TaskPriority;
+    department?: Department;
+    status?: TaskStatus;
+    dueDate?: string;
+    assigneeName?: string;
+    figmaUrl?: string;
+    githubUrl?: string;
+  }
+): Promise<TaskItem | null> {
+  const row = await db
+    .prepare("SELECT * FROM organizations WHERE id = ?")
+    .bind(orgId)
+    .first<OrgRow>();
+  if (!row) return null;
+
+  let state: OrgWorkspaceData;
+  try {
+    state = JSON.parse(row.state_json) as OrgWorkspaceData;
+  } catch {
+    state = createBlankOrgData({
+      id: row.id,
+      name: row.name,
+      tagline: row.tagline,
+      currency: normalizeCurrency(row.currency),
+      stack: normalizeStack(row.stack),
+    });
+  }
+
+  const nowIso = new Date().toISOString();
+  const status: TaskStatus = input.status || "todo";
+  const task: TaskItem = {
+    id: createId("task"),
+    title: input.title.trim(),
+    description: (input.description || "").trim(),
+    status,
+    priority: input.priority || "medium",
+    assigneeName: (input.assigneeName || "").trim() || "Unassigned",
+    assigneeEmail: "",
+    dueDate: input.dueDate || "",
+    moduleTag: "MCP",
+    sprint: "",
+    department: input.department || "Product",
+    progress: status === "done" ? 100 : 0,
+    blockedByTaskId: null,
+    figmaUrl: input.figmaUrl?.trim() || undefined,
+    githubUrl: input.githubUrl?.trim() || undefined,
+    createdAt: nowIso,
+  };
+
+  state.tasks = [task, ...state.tasks];
+  await db
+    .prepare("UPDATE organizations SET state_json = ?, updated_at = ? WHERE id = ?")
+    .bind(JSON.stringify(state), nowIso, orgId)
+    .run();
+
+  return task;
 }
