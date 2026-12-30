@@ -436,10 +436,11 @@ export default function SupportPage() {
         </form>
       </Modal>
 
-      <Modal open={apiInfoOpen} onClose={() => setApiInfoOpen(false)} title="Demo Support Endpoint">
+      <Modal open={apiInfoOpen} onClose={() => setApiInfoOpen(false)} title="Support Ingest Endpoint">
         <pre className="overflow-x-auto rounded-2xl bg-[var(--ink)] p-4 text-[11px] leading-relaxed text-[var(--accent-contrast)]">
-{`POST https://asha-workspace-demo.chimela.workers.dev/api/tickets/ingest
+{`POST ${typeof window !== "undefined" ? window.location.origin : "https://backdesk.chimela.workers.dev"}/api/v1/ingest/tickets
 Content-Type: application/json
+x-workspace-key: wk_your_ingest_key_from_connections
 
 {
   "customerName": "User name",
