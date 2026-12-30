@@ -307,6 +307,29 @@ export async function createUserWithOrg(
     return { error: "An account with this email already exists. Try signing in instead.", status: 409 };
   }
 
+  const dayStartIso = new Date().toISOString().slice(0, 10) + "T00:00:00.000Z";
+  const [dailyCountRow, totalCountRow] = await Promise.all([
+    db
+      .prepare("SELECT COUNT(*) as cnt FROM users WHERE created_at >= ?")
+      .bind(dayStartIso)
+      .first<{ cnt: number }>(),
+    db.prepare("SELECT COUNT(*) as cnt FROM users").first<{ cnt: number }>(),
+  ]);
+  if ((dailyCountRow?.cnt ?? 0) >= MAX_DAILY_GLOBAL_SIGNUPS) {
+    return {
+      error:
+        "Daily free signup limit reached on this hosted instance. Try the 1-click Demo Workspace or self-host Backdesk free on your own Cloudflare account.",
+      status: 429,
+    };
+  }
+  if ((totalCountRow?.cnt ?? 0) >= MAX_TOTAL_HOSTED_USERS) {
+    return {
+      error:
+        "This free hosted showcase is currently at capacity. Self-host Backdesk free on your own Cloudflare account or try the Demo Workspace.",
+      status: 429,
+    };
+  }
+
   const userId = `usr_${generateSecureKey("u").slice(-16)}`;
   const orgId = `org_${generateSecureKey("o").slice(-16)}`;
   const slug = await ensureUniqueSlug(db, orgName);
@@ -432,7 +455,7 @@ export async function getUserOrgs(db: D1Database, userId: string): Promise<OrgWo
         .all<ConnectorRow>(),
       db
         .prepare(
-          "SELECT * FROM ingest_events WHERE org_id = ? ORDER BY received_at DESC LIMIT 20"
+          "SELECT * FROM ingest_events WHERE org_id = ? AND kind != 'mcp_read' ORDER BY received_at DESC LIMIT 20"
         )
         .bind(row.id)
         .all<IngestRow>(),
@@ -452,7 +475,19 @@ export async function createUserOrg(
     currency?: WorkspaceCurrency;
     stack?: TechStackPreset;
   }
-): Promise<OrgWorkspaceData> {
+): Promise<OrgWorkspaceData | { error: string; status: number }> {
+  const countRow = await db
+    .prepare("SELECT COUNT(*) as cnt FROM organizations WHERE owner_user_id = ?")
+    .bind(userId)
+    .first<{ cnt: number }>();
+  if ((countRow?.cnt ?? 0) >= MAX_ORGS_PER_USER) {
+    return {
+      error:
+        "Free tier includes up to 3 workspaces per account. Self-host Backdesk free on your own Cloudflare account for unlimited workspaces.",
+      status: 429,
+    };
+  }
+
   const user = await db
     .prepare("SELECT email, full_name FROM users WHERE id = ?")
     .bind(userId)
@@ -847,7 +882,7 @@ export async function findD1OrgByIngestKey(
   const [{ results: connectorRows }, { results: ingestRows }] = await Promise.all([
     db.prepare("SELECT * FROM org_connectors WHERE org_id = ?").bind(row.id).all<ConnectorRow>(),
     db
-      .prepare("SELECT * FROM ingest_events WHERE org_id = ? ORDER BY received_at DESC LIMIT 20")
+      .prepare("SELECT * FROM ingest_events WHERE org_id = ? AND kind != 'mcp_read' ORDER BY received_at DESC LIMIT 20")
       .bind(row.id)
       .all<IngestRow>(),
   ]);
@@ -869,7 +904,7 @@ export async function findD1OrgBySlug(
   const [{ results: connectorRows }, { results: ingestRows }] = await Promise.all([
     db.prepare("SELECT * FROM org_connectors WHERE org_id = ?").bind(row.id).all<ConnectorRow>(),
     db
-      .prepare("SELECT * FROM ingest_events WHERE org_id = ? ORDER BY received_at DESC LIMIT 20")
+      .prepare("SELECT * FROM ingest_events WHERE org_id = ? AND kind != 'mcp_read' ORDER BY received_at DESC LIMIT 20")
       .bind(row.id)
       .all<IngestRow>(),
   ]);
@@ -878,6 +913,38 @@ export async function findD1OrgBySlug(
 }
 
 export const MAX_DAILY_INGEST_PER_ORG = 500;
+export const MAX_DAILY_MCP_READS_PER_ORG = 300;
+export const MAX_ORGS_PER_USER = 3;
+export const MAX_DAILY_GLOBAL_SIGNUPS = 25;
+export const MAX_TOTAL_HOSTED_USERS = 250;
+
+export async function checkAndRecordD1McpRead(
+  db: D1Database,
+  orgId: string,
+  toolName: string
+): Promise<{ ok: true } | { rateLimited: true; limit: number }> {
+  const dayStartIso = new Date().toISOString().slice(0, 10) + "T00:00:00.000Z";
+  const countRow = await db
+    .prepare(
+      "SELECT COUNT(*) as cnt FROM ingest_events WHERE org_id = ? AND kind = 'mcp_read' AND received_at >= ?"
+    )
+    .bind(orgId, dayStartIso)
+    .first<{ cnt: number }>();
+  if ((countRow?.cnt ?? 0) >= MAX_DAILY_MCP_READS_PER_ORG) {
+    return { rateLimited: true, limit: MAX_DAILY_MCP_READS_PER_ORG };
+  }
+
+  const nowIso = new Date().toISOString();
+  const eventId = `mcpr_${generateSecureKey("r").slice(-16)}`;
+  await db
+    .prepare(
+      "INSERT INTO ingest_events (id, org_id, kind, status, summary, payload_json, received_at) VALUES (?, ?, 'mcp_read', 'ok', ?, '{}', ?)"
+    )
+    .bind(eventId, orgId, `MCP ${toolName}`.slice(0, 120), nowIso)
+    .run();
+
+  return { ok: true };
+}
 
 export async function applyD1Ingest(
   db: D1Database,
@@ -893,7 +960,7 @@ export async function applyD1Ingest(
 
   const dayStartIso = new Date().toISOString().slice(0, 10) + "T00:00:00.000Z";
   const countRow = await db
-    .prepare("SELECT COUNT(*) as cnt FROM ingest_events WHERE org_id = ? AND received_at >= ?")
+    .prepare("SELECT COUNT(*) as cnt FROM ingest_events WHERE org_id = ? AND kind != 'mcp_read' AND received_at >= ?")
     .bind(orgId, dayStartIso)
     .first<{ cnt: number }>();
   if ((countRow?.cnt ?? 0) >= MAX_DAILY_INGEST_PER_ORG) {
@@ -1096,12 +1163,21 @@ export async function createD1Task(
     figmaUrl?: string;
     githubUrl?: string;
   }
-): Promise<TaskItem | null> {
+): Promise<TaskItem | { rateLimited: true; limit: number } | null> {
   const row = await db
     .prepare("SELECT * FROM organizations WHERE id = ?")
     .bind(orgId)
     .first<OrgRow>();
   if (!row) return null;
+
+  const dayStartIso = new Date().toISOString().slice(0, 10) + "T00:00:00.000Z";
+  const countRow = await db
+    .prepare("SELECT COUNT(*) as cnt FROM ingest_events WHERE org_id = ? AND kind != 'mcp_read' AND received_at >= ?")
+    .bind(orgId, dayStartIso)
+    .first<{ cnt: number }>();
+  if ((countRow?.cnt ?? 0) >= MAX_DAILY_INGEST_PER_ORG) {
+    return { rateLimited: true, limit: MAX_DAILY_INGEST_PER_ORG };
+  }
 
   let state: OrgWorkspaceData;
   try {
@@ -1138,10 +1214,23 @@ export async function createD1Task(
   };
 
   state.tasks = [task, ...state.tasks];
-  await db
-    .prepare("UPDATE organizations SET state_json = ?, updated_at = ? WHERE id = ?")
-    .bind(JSON.stringify(state), nowIso, orgId)
-    .run();
+  const eventId = `ing_${generateSecureKey("e").slice(-16)}`;
+  await db.batch([
+    db
+      .prepare("UPDATE organizations SET state_json = ?, updated_at = ? WHERE id = ?")
+      .bind(JSON.stringify(state), nowIso, orgId),
+    db
+      .prepare(
+        "INSERT INTO ingest_events (id, org_id, kind, status, summary, payload_json, received_at) VALUES (?, ?, 'events', 'ok', ?, ?, ?)"
+      )
+      .bind(
+        eventId,
+        orgId,
+        `MCP backdesk_create_task · ${task.title}`.slice(0, 120),
+        JSON.stringify({ title: task.title, department: task.department }).slice(0, 1000),
+        nowIso
+      ),
+  ]);
 
   return task;
 }

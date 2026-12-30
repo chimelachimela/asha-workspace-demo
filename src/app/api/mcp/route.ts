@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateConnectKitMarkdown } from "@/lib/agent-setup-kit";
 import { getD1 } from "@/lib/cf-env";
-import { applyD1Ingest, createD1Task } from "@/lib/d1-store";
+import {
+  applyD1Ingest,
+  checkAndRecordD1McpRead,
+  createD1Task,
+  MAX_DAILY_INGEST_PER_ORG,
+  MAX_DAILY_MCP_READS_PER_ORG,
+} from "@/lib/d1-store";
 import { deriveOverviewData } from "@/lib/demo-seed";
 import {
   ingestServerEvent,
@@ -222,6 +228,35 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
 
+const MCP_READ_TOOLS = new Set([
+  "backdesk_get_overview",
+  "backdesk_list_tasks",
+  "backdesk_list_tickets",
+  "backdesk_get_connect_kit",
+]);
+
+const globalForMcpLimits = globalThis as typeof globalThis & {
+  __backdeskMcpReadCounts?: Map<string, { day: string; count: number }>;
+};
+
+function checkDemoMcpReadLimit(orgSlug: string): boolean {
+  if (!globalForMcpLimits.__backdeskMcpReadCounts) {
+    globalForMcpLimits.__backdeskMcpReadCounts = new Map();
+  }
+  const day = new Date().toISOString().slice(0, 10);
+  const map = globalForMcpLimits.__backdeskMcpReadCounts;
+  const entry = map.get(orgSlug);
+  if (!entry || entry.day !== day) {
+    map.set(orgSlug, { day, count: 1 });
+    return true;
+  }
+  if (entry.count >= MAX_DAILY_MCP_READS_PER_ORG) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
 export async function GET() {
   return NextResponse.json(
     {
@@ -231,6 +266,10 @@ export async function GET() {
       transport: "streamable-http",
       endpoint: "/api/mcp",
       auth: "Authorization: Bearer <wk_...>",
+      limits: {
+        dailyIngestWrites: MAX_DAILY_INGEST_PER_ORG,
+        dailyMcpReads: MAX_DAILY_MCP_READS_PER_ORG,
+      },
       tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description })),
     },
     { status: 200, headers: { ...CORS_HEADERS, "Cache-Control": "no-store" } }
@@ -282,7 +321,39 @@ export async function POST(req: NextRequest) {
     return jsonRpcResult(id, {});
   }
 
+  const org = auth.org;
+  const isD1 = auth.source === "d1" && Boolean(auth.orgId);
+
+  const enforceMcpReadCap = async (label: string): Promise<Response | null> => {
+    if (isD1 && auth.orgId) {
+      const db = await getD1();
+      if (db) {
+        const res = await checkAndRecordD1McpRead(db, auth.orgId, label);
+        if ("rateLimited" in res) {
+          return jsonRpcError(
+            id,
+            -32029,
+            `Daily free-tier MCP read limit (${res.limit}/day) reached for this organization. Self-host Backdesk free on your own Cloudflare account for unlimited usage.`,
+            429
+          );
+        }
+        return null;
+      }
+    }
+    if (!checkDemoMcpReadLimit(org.workspace.slug)) {
+      return jsonRpcError(
+        id,
+        -32029,
+        `Daily free-tier MCP read limit (${MAX_DAILY_MCP_READS_PER_ORG}/day) reached for this organization. Self-host Backdesk free on your own Cloudflare account for unlimited usage.`,
+        429
+      );
+    }
+    return null;
+  };
+
   if (method === "tools/list") {
+    const blocked = await enforceMcpReadCap("tools/list");
+    if (blocked) return blocked;
     return jsonRpcResult(id, { tools: MCP_TOOLS });
   }
 
@@ -295,8 +366,10 @@ export async function POST(req: NextRequest) {
     ? params.arguments
     : {}) as Record<string, unknown>;
 
-  const org = auth.org;
-  const isD1 = auth.source === "d1" && Boolean(auth.orgId);
+  if (MCP_READ_TOOLS.has(toolName)) {
+    const blocked = await enforceMcpReadCap(toolName);
+    if (blocked) return blocked;
+  }
 
   try {
     switch (toolName) {
@@ -381,7 +454,19 @@ export async function POST(req: NextRequest) {
         if (isD1 && auth.orgId) {
           const db = await getD1();
           if (db) {
-            created = await createD1Task(db, auth.orgId, taskInput);
+            const taskResult = await createD1Task(db, auth.orgId, taskInput);
+            if (taskResult && "rateLimited" in taskResult) {
+              return jsonRpcResult(id, {
+                isError: true,
+                content: [
+                  {
+                    type: "text",
+                    text: `Daily ingest/write cap (${taskResult.limit}/day) reached for this organization. Self-host Backdesk free on your own Cloudflare account for unlimited usage.`,
+                  },
+                ],
+              });
+            }
+            created = taskResult;
           }
         }
         if (!created) {

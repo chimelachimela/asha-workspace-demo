@@ -9,6 +9,28 @@ import { createUserWithOrg } from "@/lib/d1-store";
 import type { TechStackPreset, WorkspaceCurrency } from "@/lib/types";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SIGNUP_WINDOW_MS = 60 * 60 * 1000;
+const MAX_SIGNUPS_PER_IP_PER_HOUR = 3;
+
+const globalForSignup = globalThis as typeof globalThis & {
+  __backdeskSignupIpHits?: Map<string, number[]>;
+};
+
+function checkAndRecordIpSignup(ip: string): boolean {
+  if (!globalForSignup.__backdeskSignupIpHits) {
+    globalForSignup.__backdeskSignupIpHits = new Map();
+  }
+  const map = globalForSignup.__backdeskSignupIpHits;
+  const now = Date.now();
+  const recent = (map.get(ip) || []).filter((ts) => now - ts < SIGNUP_WINDOW_MS);
+  if (recent.length >= MAX_SIGNUPS_PER_IP_PER_HOUR) {
+    map.set(ip, recent);
+    return false;
+  }
+  recent.push(now);
+  map.set(ip, recent);
+  return true;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -37,7 +59,15 @@ export async function POST(req: NextRequest) {
       tagline?: string;
       currency?: WorkspaceCurrency;
       stack?: TechStackPreset;
+      companyWebsite?: string;
     };
+
+    if (typeof body.companyWebsite === "string" && body.companyWebsite.trim().length > 0) {
+      return NextResponse.json(
+        { error: "Could not create account. Please try again." },
+        { status: 400 }
+      );
+    }
 
     const fullName = String(body.fullName || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
@@ -54,6 +84,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "Password must be at least 8 characters long." },
         { status: 400 }
+      );
+    }
+
+    const clientIp =
+      req.headers.get("cf-connecting-ip") ||
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      "unknown";
+    if (!checkAndRecordIpSignup(clientIp)) {
+      return NextResponse.json(
+        {
+          error:
+            "Too many signup attempts from this network. Please try again in an hour or use the Demo Workspace.",
+        },
+        { status: 429 }
       );
     }
 

@@ -26,6 +26,7 @@ export default function LoginPage() {
   const [fullName, setFullName] = useState("");
   const [orgName, setOrgName] = useState("");
   const [currency, setCurrency] = useState<WorkspaceCurrency>("USD");
+  const [companyWebsite, setCompanyWebsite] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -52,7 +53,7 @@ export default function LoginPage() {
       const endpoint = mode === "signup" ? "/api/auth/signup" : "/api/auth/login";
       const payload =
         mode === "signup"
-          ? { fullName, email, password, orgName, currency }
+          ? { fullName, email, password, orgName, currency, companyWebsite }
           : { email, password };
 
       const res = await fetch(endpoint, {
@@ -186,16 +187,30 @@ export default function LoginPage() {
             )}
 
             {mode === "signup" && (
-              <div className="space-y-1">
-                <label className="block text-xs font-semibold text-[var(--ink)]">Full name</label>
-                <input
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Adaeze Okafor"
-                  className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
-                />
-              </div>
+              <>
+                <div className="sr-only" aria-hidden="true">
+                  <label htmlFor="companyWebsite">Company Website</label>
+                  <input
+                    id="companyWebsite"
+                    name="companyWebsite"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={companyWebsite}
+                    onChange={(e) => setCompanyWebsite(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-[var(--ink)]">Full name</label>
+                  <input
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Adaeze Okafor"
+                    className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+              </>
             )}
 
             <div className="space-y-1">

@@ -29,12 +29,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Organization name is required." }, { status: 400 });
   }
 
-  const org = await createUserOrg(db, session.userId, {
+  const result = await createUserOrg(db, session.userId, {
     name,
     tagline: body.tagline,
     currency: body.currency,
     stack: body.stack,
   });
 
-  return NextResponse.json({ org }, { status: 201 });
+  if ("error" in result) {
+    return NextResponse.json({ error: result.error }, { status: result.status });
+  }
+
+  return NextResponse.json({ org: result }, { status: 201 });
 }
