@@ -256,6 +256,24 @@ export interface AppPageMetric {
   avgSeconds: number;
 }
 
+export interface CustomKpiMetric {
+  id: string;
+  label: string;
+  value: string;
+  sub?: string;
+  detail?: string;
+  pct?: number;
+  source?: "manual" | "ingest" | "mcp" | "demo";
+  href?: string;
+  updatedAt?: string;
+}
+
+export interface KpiSnapshot {
+  totalUsers?: number;
+  activeUsers?: number;
+  updatedAt?: string;
+}
+
 export interface OverviewResponse {
   integrations: IntegrationStatus;
   kpis: {
@@ -274,6 +292,7 @@ export interface OverviewResponse {
     openTickets: number;
     activeTasks: number;
   };
+  customMetrics: CustomKpiMetric[];
   appAnalytics: {
     avgTimeSpentSeconds: number;
     totalAppVisits: number;

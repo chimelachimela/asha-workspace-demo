@@ -4,11 +4,12 @@ import {
   deriveFinanceData,
   deriveOverviewData,
   deriveTeamWithCounts,
+  mergeCustomMetrics,
   type MultiOrgStore,
   type OrgWorkspaceData,
 } from "./demo-seed";
-import type { IngestKind, SupportTicket, TaskPriority, PaystackTransaction } from "./types";
-import { createId } from "./utils";
+import type { CustomKpiMetric, IngestKind, SupportTicket, TaskPriority, PaystackTransaction } from "./types";
+import { createId, formatBytes } from "./utils";
 
 const globalForDemo = globalThis as typeof globalThis & {
   __backdeskMultiOrgStore?: MultiOrgStore;
@@ -161,16 +162,103 @@ export function ingestServerMetrics(
     totalProjects?: number;
     storageUsedBytes?: number;
     storageFiles?: number;
+    customMetrics?: Array<Omit<Partial<CustomKpiMetric>, "value"> & { label: string; value: string | number }>;
+    source?: NonNullable<CustomKpiMetric["source"]>;
   }
 ) {
-  if (typeof input.storageUsedBytes === "number" && input.storageUsedBytes >= 0) {
-    org.mediaStorage.usedBytes = input.storageUsedBytes;
+  const source: NonNullable<CustomKpiMetric["source"]> = input.source || "ingest";
+  const nowIso = new Date().toISOString();
+  const totalUsers =
+    typeof input.totalUsers === "number" && Number.isFinite(input.totalUsers) && input.totalUsers >= 0
+      ? Math.round(input.totalUsers)
+      : undefined;
+  const activeUsers =
+    typeof input.activeUsers === "number" && Number.isFinite(input.activeUsers) && input.activeUsers >= 0
+      ? Math.round(input.activeUsers)
+      : undefined;
+
+  if (totalUsers !== undefined || activeUsers !== undefined) {
+    org.kpiSnapshot = {
+      ...org.kpiSnapshot,
+      ...(totalUsers !== undefined ? { totalUsers } : {}),
+      ...(activeUsers !== undefined ? { activeUsers } : {}),
+      updatedAt: nowIso,
+    };
   }
-  if (typeof input.storageFiles === "number" && input.storageFiles >= 0) {
-    org.mediaStorage.totalFiles = input.storageFiles;
+
+  const baseMetrics = Array.isArray(org.customMetrics)
+    ? org.customMetrics
+    : deriveOverviewData(org).customMetrics;
+  const incoming: Array<Omit<Partial<CustomKpiMetric>, "value"> & { label: string; value: string | number }> = [];
+
+  if (Array.isArray(input.customMetrics)) {
+    for (const item of input.customMetrics) {
+      if (item && typeof item.label === "string" && (typeof item.value === "string" || typeof item.value === "number")) {
+        incoming.push(item);
+      }
+    }
   }
-  appendLog(org, "metrics", "POST /api/v1/ingest/metrics · snapshot updated", { ...input });
-  return input;
+
+  const hasBytes =
+    typeof input.storageUsedBytes === "number" &&
+    Number.isFinite(input.storageUsedBytes) &&
+    input.storageUsedBytes >= 0;
+  const hasFiles =
+    typeof input.storageFiles === "number" &&
+    Number.isFinite(input.storageFiles) &&
+    input.storageFiles >= 0;
+  if (hasBytes || hasFiles) {
+    if (hasBytes) org.mediaStorage.usedBytes = input.storageUsedBytes as number;
+    if (hasFiles) org.mediaStorage.totalFiles = input.storageFiles as number;
+    const quota = org.mediaStorage.quotaBytes || 20 * 1024 * 1024 * 1024;
+    const pct = quota > 0 ? Math.min(100, Math.round((org.mediaStorage.usedBytes / quota) * 100)) : 0;
+    incoming.push({
+      id: "kpi_media_cdn",
+      label: "Media CDN",
+      value: formatBytes(org.mediaStorage.usedBytes),
+      sub: `${org.mediaStorage.totalFiles.toLocaleString()} files of ${formatBytes(quota)}`,
+      detail: `${pct}% of reference storage tier used`,
+      pct: Math.max(pct, org.mediaStorage.totalFiles > 0 ? 2 : 0),
+      source,
+    });
+  }
+
+  if (
+    typeof input.totalProjects === "number" &&
+    Number.isFinite(input.totalProjects) &&
+    input.totalProjects >= 0
+  ) {
+    incoming.push({
+      id: "kpi_projects",
+      label: "Projects",
+      value: Math.round(input.totalProjects).toLocaleString(),
+      sub: `Created in ${org.workspace.name}`,
+      detail: source === "mcp" ? "Synced via MCP" : "Synced via Push Ingest",
+      source,
+    });
+  }
+
+  if (incoming.length > 0) {
+    org.customMetrics = mergeCustomMetrics(baseMetrics, incoming, source);
+  }
+
+  const updatedCount =
+    incoming.length + (totalUsers !== undefined ? 1 : 0) + (activeUsers !== undefined ? 1 : 0);
+  appendLog(
+    org,
+    "metrics",
+    `POST /api/v1/ingest/metrics · ${updatedCount} KPI${updatedCount === 1 ? "" : "s"} updated`,
+    {
+      ...(totalUsers !== undefined ? { totalUsers } : {}),
+      ...(activeUsers !== undefined ? { activeUsers } : {}),
+      customMetricsCount: incoming.length,
+    }
+  );
+  return {
+    ...(totalUsers !== undefined ? { totalUsers } : {}),
+    ...(activeUsers !== undefined ? { activeUsers } : {}),
+    customMetrics: org.customMetrics || [],
+  };
 }
 
 export function ingestServerPayment(

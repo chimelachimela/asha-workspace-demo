@@ -35,7 +35,6 @@ import {
 } from "@/lib/demo-client-store";
 import type {
   ConnectorCategory,
-  ConnectorId,
   IngestKind,
   IngestLogEntry,
   OrgConnector,
@@ -92,11 +91,21 @@ const INGEST_ENDPOINTS: Array<{
   {
     kind: "metrics",
     path: "/api/v1/ingest/metrics",
-    label: "KPIs & Storage",
-    description: "Push periodic snapshots for users, projects, or media storage.",
+    label: "Product KPIs & Custom Metrics",
+    description: "Push universal user counts plus any product-specific Overview KPI cards.",
     samplePayload: {
-      storageUsedBytes: 9126805504,
-      storageFiles: 3488,
+      totalUsers: 148,
+      activeUsers: 96,
+      customMetrics: [
+        {
+          id: "kpi_active_sessions",
+          label: "Weekly Active Flows",
+          value: "1,240",
+          sub: "Last 7 days",
+          detail: "Synced via Push Ingest",
+          pct: 78,
+        },
+      ],
     },
   },
   {
@@ -828,7 +837,7 @@ export default function ConnectionsPage() {
           )}
 
           <p className="text-[11px] text-[var(--muted)]">
-            <strong>Live two-way connection</strong> — your AI agent can read KPIs, create tasks, inspect tickets, and send test pings directly. Use the Agent Setup Kit below when wiring HTTP push calls inside your app&apos;s own source code.
+            <strong>Live two-way connection</strong> — your AI agent can read KPIs, infer &amp; publish custom Overview metrics, create tasks, inspect tickets, and send test pings directly. Use the Agent Setup Kit below when wiring HTTP push calls inside your app&apos;s own source code.
           </p>
         </div>
       </section>

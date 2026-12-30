@@ -9,6 +9,7 @@ import {
   deriveOverviewData,
   deriveTeamWithCounts,
   generateDemoKey,
+  mergeCustomMetrics,
   slugifyOrgName,
   type DemoState,
   type GitHubFeedItem,
@@ -23,6 +24,7 @@ import {
   type ClientSegment,
   type ConnectorCategory,
   type ConnectorId,
+  type CustomKpiMetric,
   type Department,
   type DocFolder,
   type EmailCampaign,
@@ -44,7 +46,7 @@ import {
   type WorkspaceCurrency,
   type WorkReport,
 } from "./types";
-import { createId } from "./utils";
+import { createId, formatBytes } from "./utils";
 
 const STORAGE_KEY_V3 = "backdesk_demo_v3";
 const STORAGE_KEY_V2 = "asha_workspace_demo_v2";
@@ -672,13 +674,76 @@ export function recordIngestResult(
     };
     next.tickets = [ticket, ...next.tickets];
   } else if (kind === "metrics") {
+    const totalUsers =
+      typeof payload.totalUsers === "number" && Number.isFinite(payload.totalUsers) && payload.totalUsers >= 0
+        ? Math.round(payload.totalUsers)
+        : undefined;
+    const activeUsers =
+      typeof payload.activeUsers === "number" && Number.isFinite(payload.activeUsers) && payload.activeUsers >= 0
+        ? Math.round(payload.activeUsers)
+        : undefined;
+    if (totalUsers !== undefined || activeUsers !== undefined) {
+      next.kpiSnapshot = {
+        ...next.kpiSnapshot,
+        ...(totalUsers !== undefined ? { totalUsers } : {}),
+        ...(activeUsers !== undefined ? { activeUsers } : {}),
+        updatedAt: now,
+      };
+    }
+
+    const baseMetrics = Array.isArray(next.customMetrics)
+      ? next.customMetrics
+      : deriveOverviewData(next).customMetrics;
+    const incoming: Array<Omit<Partial<CustomKpiMetric>, "value"> & { label: string; value: string | number }> = [];
+
+    if (Array.isArray(payload.customMetrics)) {
+      for (const item of payload.customMetrics) {
+        if (item && typeof item === "object") {
+          const rec = item as Partial<CustomKpiMetric> & { label?: unknown; value?: unknown };
+          if (typeof rec.label === "string" && (typeof rec.value === "string" || typeof rec.value === "number")) {
+            incoming.push({ ...rec, label: rec.label, value: rec.value });
+          }
+        }
+      }
+    }
+
     const bytes = Number(payload.storageUsedBytes);
     const files = Number(payload.storageFiles);
-    next.mediaStorage = {
-      ...next.mediaStorage,
-      usedBytes: Number.isFinite(bytes) && bytes >= 0 ? bytes : next.mediaStorage.usedBytes,
-      totalFiles: Number.isFinite(files) && files >= 0 ? files : next.mediaStorage.totalFiles,
-    };
+    const hasBytes = Number.isFinite(bytes) && bytes >= 0 && payload.storageUsedBytes !== undefined;
+    const hasFiles = Number.isFinite(files) && files >= 0 && payload.storageFiles !== undefined;
+    if (hasBytes || hasFiles) {
+      next.mediaStorage = {
+        ...next.mediaStorage,
+        usedBytes: hasBytes ? bytes : next.mediaStorage.usedBytes,
+        totalFiles: hasFiles ? files : next.mediaStorage.totalFiles,
+      };
+      const quota = next.mediaStorage.quotaBytes || 20 * 1024 * 1024 * 1024;
+      const pct = quota > 0 ? Math.min(100, Math.round((next.mediaStorage.usedBytes / quota) * 100)) : 0;
+      incoming.push({
+        id: "kpi_media_cdn",
+        label: "Media CDN",
+        value: formatBytes(next.mediaStorage.usedBytes),
+        sub: `${next.mediaStorage.totalFiles.toLocaleString()} files of ${formatBytes(quota)}`,
+        detail: `${pct}% of reference storage tier used`,
+        pct: Math.max(pct, next.mediaStorage.totalFiles > 0 ? 2 : 0),
+        source: "ingest",
+      });
+    }
+
+    if (typeof payload.totalProjects === "number" && Number.isFinite(payload.totalProjects) && payload.totalProjects >= 0) {
+      incoming.push({
+        id: "kpi_projects",
+        label: "Projects",
+        value: Math.round(payload.totalProjects).toLocaleString(),
+        sub: `Created in ${state.workspace.name}`,
+        detail: "Synced via Push Ingest",
+        source: "ingest",
+      });
+    }
+
+    if (incoming.length > 0) {
+      next.customMetrics = mergeCustomMetrics(baseMetrics, incoming, "ingest");
+    }
   } else if (kind === "payments") {
     const ref = String(payload.reference || `PING_${Date.now().toString(36).toUpperCase()}`);
     const tx: PaystackTransaction = {
@@ -763,6 +828,35 @@ export function updateCampaign(
 export function deleteCampaign(id: string): void {
   const state = loadDemoState();
   saveDemoState({ ...state, campaigns: state.campaigns.filter((c) => c.id !== id) });
+}
+
+export function upsertCustomMetric(input: {
+  id?: string;
+  label: string;
+  value: string;
+  sub?: string;
+  detail?: string;
+  pct?: number;
+  href?: string;
+  source?: CustomKpiMetric["source"];
+}): CustomKpiMetric[] {
+  const state = loadDemoState();
+  const baseMetrics = Array.isArray(state.customMetrics)
+    ? state.customMetrics
+    : deriveOverviewData(state).customMetrics;
+  const nextMetrics = mergeCustomMetrics(baseMetrics, [input], input.source || "manual");
+  saveDemoState({ ...state, customMetrics: nextMetrics });
+  return nextMetrics;
+}
+
+export function deleteCustomMetric(id: string): CustomKpiMetric[] {
+  const state = loadDemoState();
+  const baseMetrics = Array.isArray(state.customMetrics)
+    ? state.customMetrics
+    : deriveOverviewData(state).customMetrics;
+  const nextMetrics = baseMetrics.filter((m) => m.id !== id);
+  saveDemoState({ ...state, customMetrics: nextMetrics });
+  return nextMetrics;
 }
 
 export const getOverviewData = deriveOverviewData;

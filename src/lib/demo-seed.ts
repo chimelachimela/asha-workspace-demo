@@ -3,10 +3,12 @@ import {
   type AppPageMetric,
   BudgetItem,
   ClientRecord,
+  type CustomKpiMetric,
   Department,
   EmailCampaign,
   ExpenseItem,
   IngestLogEntry,
+  type KpiSnapshot,
   OrgConnector,
   OverviewResponse,
   PaystackTransaction,
@@ -20,6 +22,7 @@ import {
   WorkspaceCurrency,
   WorkReport,
 } from "./types";
+import { formatBytes } from "./utils";
 
 export interface GitHubFeedItem {
   id: string;
@@ -50,6 +53,8 @@ export interface OrgWorkspaceData {
   tickets: SupportTicket[];
   campaigns: EmailCampaign[];
   appPages: AppPageMetric[];
+  kpiSnapshot?: KpiSnapshot;
+  customMetrics?: CustomKpiMetric[];
   mediaStorage: {
     totalFiles: number;
     usedBytes: number;
@@ -149,6 +154,63 @@ export function generateDemoKey(prefix: string): string {
     body += chars[Math.floor(Math.random() * chars.length)];
   }
   return `${prefix}_${body}`;
+}
+
+export function mergeCustomMetrics(
+  existing: CustomKpiMetric[] | undefined,
+  incoming: Array<Omit<Partial<CustomKpiMetric>, "value"> & { label: string; value: string | number }>,
+  defaultSource: NonNullable<CustomKpiMetric["source"]> = "ingest"
+): CustomKpiMetric[] {
+  const result: CustomKpiMetric[] = Array.isArray(existing) ? [...existing] : [];
+  const nowIso = new Date().toISOString();
+
+  for (const item of incoming) {
+    const label = typeof item.label === "string" ? item.label.trim() : "";
+    const rawValue =
+      typeof item.value === "number"
+        ? Number.isFinite(item.value)
+          ? item.value.toLocaleString()
+          : ""
+        : typeof item.value === "string"
+          ? item.value.trim()
+          : "";
+    if (!label || !rawValue) continue;
+
+    const id =
+      typeof item.id === "string" && item.id.trim()
+        ? item.id.trim()
+        : `kpi_${slugifyOrgName(label)}`;
+
+    const pct =
+      typeof item.pct === "number" && Number.isFinite(item.pct)
+        ? Math.max(0, Math.min(100, Math.round(item.pct)))
+        : undefined;
+
+    const nextMetric: CustomKpiMetric = {
+      id,
+      label,
+      value: rawValue,
+      ...(typeof item.sub === "string" && item.sub.trim() ? { sub: item.sub.trim() } : {}),
+      ...(typeof item.detail === "string" && item.detail.trim()
+        ? { detail: item.detail.trim() }
+        : {}),
+      ...(typeof item.href === "string" && item.href.trim() ? { href: item.href.trim() } : {}),
+      ...(typeof pct === "number" ? { pct } : {}),
+      source: item.source || defaultSource,
+      updatedAt: nowIso,
+    };
+
+    const matchIdx = result.findIndex(
+      (m) => m.id === id || m.label.toLowerCase() === label.toLowerCase()
+    );
+    if (matchIdx >= 0) {
+      result[matchIdx] = nextMetric;
+    } else {
+      result.push(nextMetric);
+    }
+  }
+
+  return result.slice(0, 12);
 }
 
 export interface FinancePayload {
@@ -1365,6 +1427,8 @@ Keep first response under 2 hours for VIP Studio Annual creators.
 
   const gb = 1024 * 1024 * 1024;
   const nowIso = new Date(nowMs).toISOString();
+  const totalProjects = clients.reduce((sum, c) => sum + c.projectsCount, 0);
+  const mediaUsedBytes = Math.round(8.4 * gb);
   return {
     workspace: {
       id: "org_asha",
@@ -1407,9 +1471,30 @@ Keep first response under 2 hours for VIP Studio Annual creators.
     tickets,
     campaigns,
     appPages,
+    customMetrics: [
+      {
+        id: "kpi_projects",
+        label: "Projects",
+        value: totalProjects.toLocaleString(),
+        sub: "Created in Asha",
+        detail: "Total active workspaces across client accounts",
+        source: "demo",
+        updatedAt: nowIso,
+      },
+      {
+        id: "kpi_media_cdn",
+        label: "Media CDN",
+        value: formatBytes(mediaUsedBytes),
+        sub: "3,420 files of 20 GB",
+        detail: "42% of reference 20 GB storage tier used",
+        pct: 42,
+        source: "demo",
+        updatedAt: nowIso,
+      },
+    ],
     mediaStorage: {
       totalFiles: 3420,
-      usedBytes: Math.round(8.4 * gb),
+      usedBytes: mediaUsedBytes,
       quotaBytes: 20 * gb,
       breakdown: [
         { type: "Images", count: 2510, bytes: Math.round(4.1 * gb) },
@@ -1426,8 +1511,14 @@ export function deriveOverviewData(state: DemoState): OverviewResponse {
     return s === "success" || s === "paid" || s === "completed" ? sum + tx.amount : sum;
   }, 0);
   const monthlyExpenses = state.expenses.reduce((sum, e) => sum + e.amount, 0);
-  const totalUsers = state.clients.length;
-  const activeUsers = state.clients.filter((c) => c.segment === "vip" || c.segment === "active").length;
+  const totalUsers =
+    typeof state.kpiSnapshot?.totalUsers === "number"
+      ? state.kpiSnapshot.totalUsers
+      : state.clients.length;
+  const activeUsers =
+    typeof state.kpiSnapshot?.activeUsers === "number"
+      ? state.kpiSnapshot.activeUsers
+      : state.clients.filter((c) => c.segment === "vip" || c.segment === "active").length;
   const totalProjects = state.clients.reduce((sum, c) => sum + c.projectsCount, 0);
   const openTickets = state.tickets.filter((t) => t.status !== "resolved").length;
   const activeTasks = state.tasks.filter((t) => t.status !== "done").length;
@@ -1438,6 +1529,30 @@ export function deriveOverviewData(state: DemoState): OverviewResponse {
 
   const { totalFiles, usedBytes, quotaBytes, breakdown } = state.mediaStorage;
   const usagePercent = quotaBytes > 0 ? Number(Math.min((usedBytes / quotaBytes) * 100, 100).toFixed(1)) : 0;
+
+  const customMetrics: CustomKpiMetric[] = Array.isArray(state.customMetrics)
+    ? state.customMetrics
+    : state.workspace?.id === "org_asha"
+      ? [
+          {
+            id: "kpi_projects",
+            label: "Projects",
+            value: totalProjects.toLocaleString(),
+            sub: `Created in ${state.workspace.name}`,
+            detail: "Total active workspaces across client accounts",
+            source: "demo",
+          },
+          {
+            id: "kpi_media_cdn",
+            label: "Media CDN",
+            value: formatBytes(usedBytes),
+            sub: `${totalFiles.toLocaleString()} files of ${formatBytes(quotaBytes)}`,
+            detail: `${usagePercent}% of reference 20 GB storage tier used`,
+            pct: Math.max(usagePercent, totalFiles > 0 ? 2 : 0),
+            source: "demo",
+          },
+        ]
+      : [];
 
   return {
     integrations: {
@@ -1463,6 +1578,7 @@ export function deriveOverviewData(state: DemoState): OverviewResponse {
       openTickets,
       activeTasks,
     },
+    customMetrics,
     appAnalytics: {
       avgTimeSpentSeconds,
       totalAppVisits,
@@ -1595,7 +1711,7 @@ export function createBlankOrgData(
         id: `task_${slug}_connect`,
         title: `Connect ${cleanName} codebase via MCP or WORKSPACE_CONNECT.md`,
         description:
-          "Open Connections to connect Claude, Cursor, ChatGPT, or Antigravity directly over MCP — or copy the Auto / Any Stack setup kit into your repo.",
+          "Open Connections to connect Claude, Cursor, ChatGPT, or Antigravity directly over MCP — or copy the Auto / Any Stack setup kit into your repo so your agent can infer custom Overview KPIs and app pages.",
         status: "todo",
         priority: "high",
         assigneeName: founderName,
@@ -1636,6 +1752,7 @@ export function createBlankOrgData(
     tickets: [],
     campaigns: [],
     appPages: [],
+    customMetrics: [],
     mediaStorage: {
       totalFiles: 0,
       usedBytes: 0,

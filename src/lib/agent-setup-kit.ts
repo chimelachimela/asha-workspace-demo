@@ -170,16 +170,31 @@ All 4 endpoints accept \`POST\` with JSON and authenticate via \`x-workspace-key
 }
 \`\`\`
 
-### Product KPIs & Storage — \`POST /api/v1/ingest/metrics\`
+### Product KPIs & Custom Overview Metrics — \`POST /api/v1/ingest/metrics\`
 \`\`\`json
 {
   "totalUsers": 142,
   "activeUsers": 89,
-  "totalProjects": 310,
-  "storageUsedBytes": 4200000000,
-  "storageFiles": 1240
+  "customMetrics": [
+    {
+      "id": "orders_30d",
+      "label": "Orders (30d)",
+      "value": "1,284",
+      "sub": "+18% vs last month",
+      "detail": "Completed checkouts"
+    },
+    {
+      "id": "api_requests",
+      "label": "API Requests",
+      "value": "482k",
+      "sub": "99.94% success",
+      "pct": 99
+    }
+  ]
 }
 \`\`\`
+
+> **Inferring Overview KPIs for Your Product:** Inspect this codebase's frontend routes, backend endpoints, database tables/models, and external APIs to identify the 2–4 core operational metrics that matter for **${orgName}** (never assume projects or media storage unless this product actually uses them). Push them to \`POST /api/v1/ingest/metrics\` (or call \`backdesk_upsert_metrics\` via MCP).
 
 ### Revenue & Payments — \`POST /api/v1/ingest/payments\`
 \`\`\`json
@@ -218,5 +233,5 @@ Once verified, live traffic and tickets appear automatically in Overview, Suppor
 }
 
 export function generateShortAgentPrompt(orgName: string, kitUrl: string): string {
-  return `Read ${kitUrl} and wire up our codebase to push page/feature analytics events, support tickets, metrics snapshots, and payment webhooks into the "${orgName}" workspace. Put secrets in server-side env vars only (never commit keys), then run the verification curl ping and report the result.`;
+  return `Read ${kitUrl} and inspect our codebase's frontend routes, backend endpoints, database schema, and APIs to infer the 2–4 core operational KPIs that matter for "${orgName}" (never assume projects or media storage unless our app uses them). Wire up our codebase to push those custom Overview KPIs via customMetrics to POST /api/v1/ingest/metrics (or backdesk_upsert_metrics via MCP), along with page/feature analytics events, support tickets, and payment webhooks. Put secrets in server-side env vars only (never commit keys), then run the verification curl ping and report the result.`;
 }

@@ -5,12 +5,14 @@ import { applyD1Ingest, createD1Task } from "@/lib/d1-store";
 import { deriveOverviewData } from "@/lib/demo-seed";
 import {
   ingestServerEvent,
+  ingestServerMetrics,
   ingestServerPayment,
   ingestServerTicket,
 } from "@/lib/demo-server-store";
 import { authenticateIngestRequest } from "@/lib/ingest-auth";
 import {
   AGILE_DEPARTMENTS,
+  type CustomKpiMetric,
   type Department,
   type SupportTicket,
   type TaskItem,
@@ -28,7 +30,6 @@ const CORS_HEADERS: Record<string, string> = {
     "Content-Type, Authorization, x-workspace-key, x-workspace-org, mcp-session-id",
 };
 
-const VALID_DEPARTMENTS = new Set<string>(AGILE_DEPARTMENTS);
 const VALID_STACKS = new Set<TechStackPreset>([
   "nextjs",
   "react-vite",
@@ -66,7 +67,7 @@ const MCP_TOOLS: McpToolDef[] = [
         },
         department: {
           type: "string",
-          enum: AGILE_DEPARTMENTS,
+          description: "Filter by department name (including custom org departments)",
         },
       },
       additionalProperties: false,
@@ -82,7 +83,10 @@ const MCP_TOOLS: McpToolDef[] = [
         title: { type: "string", description: "Short, actionable task title" },
         description: { type: "string" },
         priority: { type: "string", enum: ["low", "medium", "high", "urgent"] },
-        department: { type: "string", enum: AGILE_DEPARTMENTS },
+        department: {
+          type: "string",
+          description: "Department name (defaults to org's matching department or Product)",
+        },
         status: { type: "string", enum: ["todo", "in_progress", "review", "done"] },
         dueDate: { type: "string", description: "ISO date YYYY-MM-DD" },
         assigneeName: { type: "string" },
@@ -147,6 +151,39 @@ const MCP_TOOLS: McpToolDef[] = [
         customerEmail: { type: "string" },
         channel: { type: "string", description: "e.g. stripe, paystack, transfer" },
         reference: { type: "string" },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "backdesk_upsert_metrics",
+    description:
+      "Create or update Overview KPIs for this product. Inspect the product's frontend, backend, database schema, and APIs to infer the 2–4 domain-specific KPIs that matter most (e.g. Active Orders, Lessons Completed, API Requests, Bookings), and push them alongside universal totalUsers and activeUsers counts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        totalUsers: { type: "number", description: "Total user/account count" },
+        activeUsers: { type: "number", description: "Active user/account count (e.g. 30d)" },
+        customMetrics: {
+          type: "array",
+          description: "Domain-specific KPI cards to create or update on Overview",
+          items: {
+            type: "object",
+            required: ["label", "value"],
+            properties: {
+              id: { type: "string", description: "Optional stable ID slug" },
+              label: { type: "string", description: "Short KPI title, e.g. Orders (30d)" },
+              value: {
+                oneOf: [{ type: "string" }, { type: "number" }],
+                description: "Display value, e.g. 1,284 or 99.9%",
+              },
+              sub: { type: "string", description: "Short subtitle, e.g. +18% vs last month" },
+              detail: { type: "string", description: "Context note explaining the metric" },
+              pct: { type: "number", description: "Optional 0-100 progress bar percentage" },
+            },
+            additionalProperties: false,
+          },
+        },
       },
       additionalProperties: false,
     },
@@ -275,8 +312,13 @@ export async function POST(req: NextRequest) {
                     name: org.workspace.name,
                     slug: org.workspace.slug,
                     currency: org.workspace.currency,
+                    departments:
+                      Array.isArray(org.workspace.departments) && org.workspace.departments.length > 0
+                        ? org.workspace.departments
+                        : AGILE_DEPARTMENTS,
                   },
                   kpis: overview.kpis,
+                  customMetrics: overview.customMetrics,
                   topPages: overview.appAnalytics.appPages.slice(0, 8),
                 },
                 null,
@@ -313,10 +355,16 @@ export async function POST(req: NextRequest) {
             content: [{ type: "text", text: "Argument 'title' is required." }],
           });
         }
-        const rawDept = String(args.department || "Product");
-        const department: Department = VALID_DEPARTMENTS.has(rawDept)
-          ? (rawDept as Department)
-          : "Product";
+        const orgDepartments =
+          Array.isArray(org.workspace.departments) && org.workspace.departments.length > 0
+            ? org.workspace.departments
+            : AGILE_DEPARTMENTS;
+        const rawDept = String(args.department || "").trim();
+        const matchedDept = rawDept
+          ? orgDepartments.find((d) => d.toLowerCase() === rawDept.toLowerCase())
+          : undefined;
+        const department: Department =
+          matchedDept || orgDepartments.find((d) => d === "Product") || orgDepartments[0] || "Product";
         const taskInput = {
           title,
           description: typeof args.description === "string" ? args.description : "",
@@ -480,6 +528,91 @@ export async function POST(req: NextRequest) {
         const transaction = ingestServerPayment(org, payload);
         return jsonRpcResult(id, {
           content: [{ type: "text", text: JSON.stringify({ ok: true, persisted: "demo", transaction }, null, 2) }],
+        });
+      }
+
+      case "backdesk_upsert_metrics": {
+        const totalUsers =
+          typeof args.totalUsers === "number" && Number.isFinite(args.totalUsers) && args.totalUsers >= 0
+            ? Math.round(args.totalUsers)
+            : undefined;
+        const activeUsers =
+          typeof args.activeUsers === "number" && Number.isFinite(args.activeUsers) && args.activeUsers >= 0
+            ? Math.round(args.activeUsers)
+            : undefined;
+        const customMetrics: Array<Omit<Partial<CustomKpiMetric>, "value"> & { label: string; value: string | number }> = [];
+        if (Array.isArray(args.customMetrics)) {
+          for (const item of args.customMetrics) {
+            if (!item || typeof item !== "object") continue;
+            const rec = item as Record<string, unknown>;
+            const label = typeof rec.label === "string" ? rec.label.trim() : "";
+            const value =
+              typeof rec.value === "number"
+                ? Number.isFinite(rec.value)
+                  ? rec.value
+                  : null
+                : typeof rec.value === "string"
+                  ? rec.value.trim()
+                  : null;
+            if (!label || value === null || value === "") continue;
+            customMetrics.push({
+              id: typeof rec.id === "string" && rec.id.trim() ? rec.id.trim() : undefined,
+              label,
+              value,
+              sub: typeof rec.sub === "string" && rec.sub.trim() ? rec.sub.trim() : undefined,
+              detail: typeof rec.detail === "string" && rec.detail.trim() ? rec.detail.trim() : undefined,
+              pct: typeof rec.pct === "number" && Number.isFinite(rec.pct) ? rec.pct : undefined,
+              source: "mcp",
+            });
+          }
+        }
+        if (totalUsers === undefined && activeUsers === undefined && customMetrics.length === 0) {
+          return jsonRpcResult(id, {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: "Provide at least one of totalUsers, activeUsers, or a non-empty customMetrics array.",
+              },
+            ],
+          });
+        }
+        const payload = {
+          ...(totalUsers !== undefined ? { totalUsers } : {}),
+          ...(activeUsers !== undefined ? { activeUsers } : {}),
+          ...(customMetrics.length > 0 ? { customMetrics } : {}),
+        };
+        if (isD1 && auth.orgId) {
+          const db = await getD1();
+          if (db) {
+            const res = await applyD1Ingest(db, auth.orgId, "metrics", {
+              ...payload,
+              _source: "mcp",
+            });
+            if (res && "rateLimited" in res) {
+              return jsonRpcResult(id, {
+                isError: true,
+                content: [{ type: "text", text: `Daily ingest cap (${res.limit}/day) reached.` }],
+              });
+            }
+            return jsonRpcResult(id, {
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify({ ok: true, persisted: "d1", metrics: res?.data ?? payload }, null, 2),
+                },
+              ],
+            });
+          }
+        }
+        const metrics = ingestServerMetrics(org, { ...payload, source: "mcp" });
+        return jsonRpcResult(id, {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({ ok: true, persisted: "demo", metrics }, null, 2),
+            },
+          ],
         });
       }
 

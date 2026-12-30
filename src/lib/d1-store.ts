@@ -1,9 +1,10 @@
 import { decryptSecretJson, encryptSecretJson, generateSecureKey, hashPassword, maskSecret, verifyPassword } from "./crypto";
-import { createBlankOrgData, createConnectorCatalog, slugifyOrgName, type OrgWorkspaceData } from "./demo-seed";
+import { createBlankOrgData, createConnectorCatalog, deriveOverviewData, mergeCustomMetrics, slugifyOrgName, type OrgWorkspaceData } from "./demo-seed";
 import type {
   ConnectorCategory,
   ConnectorId,
   ConnectorStatus,
+  CustomKpiMetric,
   Department,
   IngestKind,
   IngestLogEntry,
@@ -18,7 +19,7 @@ import type {
   WorkspaceConfig,
   WorkspaceCurrency,
 } from "./types";
-import { createId, normalizeRole } from "./utils";
+import { createId, formatBytes, normalizeRole } from "./utils";
 
 interface UserRow {
   id: string;
@@ -959,14 +960,92 @@ export async function applyD1Ingest(
     summary = `POST /api/v1/ingest/tickets · ${ticket.ticketCode}`;
     data = ticket;
   } else if (kind === "metrics") {
-    if (typeof payload.storageUsedBytes === "number" && payload.storageUsedBytes >= 0) {
-      state.mediaStorage.usedBytes = payload.storageUsedBytes;
+    const source: NonNullable<CustomKpiMetric["source"]> =
+      payload._source === "mcp" ? "mcp" : "ingest";
+    const totalUsers =
+      typeof payload.totalUsers === "number" && Number.isFinite(payload.totalUsers) && payload.totalUsers >= 0
+        ? Math.round(payload.totalUsers)
+        : undefined;
+    const activeUsers =
+      typeof payload.activeUsers === "number" && Number.isFinite(payload.activeUsers) && payload.activeUsers >= 0
+        ? Math.round(payload.activeUsers)
+        : undefined;
+    if (totalUsers !== undefined || activeUsers !== undefined) {
+      state.kpiSnapshot = {
+        ...state.kpiSnapshot,
+        ...(totalUsers !== undefined ? { totalUsers } : {}),
+        ...(activeUsers !== undefined ? { activeUsers } : {}),
+        updatedAt: nowIso,
+      };
     }
-    if (typeof payload.storageFiles === "number" && payload.storageFiles >= 0) {
-      state.mediaStorage.totalFiles = payload.storageFiles;
+
+    const baseMetrics = Array.isArray(state.customMetrics)
+      ? state.customMetrics
+      : deriveOverviewData(state).customMetrics;
+    const incoming: Array<Omit<Partial<CustomKpiMetric>, "value"> & { label: string; value: string | number }> = [];
+
+    if (Array.isArray(payload.customMetrics)) {
+      for (const item of payload.customMetrics) {
+        if (item && typeof item === "object") {
+          const rec = item as Partial<CustomKpiMetric> & { label?: unknown; value?: unknown };
+          if (typeof rec.label === "string" && (typeof rec.value === "string" || typeof rec.value === "number")) {
+            incoming.push({ ...rec, label: rec.label, value: rec.value });
+          }
+        }
+      }
     }
-    summary = "POST /api/v1/ingest/metrics · snapshot updated";
-    data = payload;
+
+    const hasBytes =
+      typeof payload.storageUsedBytes === "number" &&
+      Number.isFinite(payload.storageUsedBytes) &&
+      payload.storageUsedBytes >= 0;
+    const hasFiles =
+      typeof payload.storageFiles === "number" &&
+      Number.isFinite(payload.storageFiles) &&
+      payload.storageFiles >= 0;
+    if (hasBytes || hasFiles) {
+      if (hasBytes) state.mediaStorage.usedBytes = payload.storageUsedBytes as number;
+      if (hasFiles) state.mediaStorage.totalFiles = payload.storageFiles as number;
+      const quota = state.mediaStorage.quotaBytes || 20 * 1024 * 1024 * 1024;
+      const pct = quota > 0 ? Math.min(100, Math.round((state.mediaStorage.usedBytes / quota) * 100)) : 0;
+      incoming.push({
+        id: "kpi_media_cdn",
+        label: "Media CDN",
+        value: formatBytes(state.mediaStorage.usedBytes),
+        sub: `${state.mediaStorage.totalFiles.toLocaleString()} files of ${formatBytes(quota)}`,
+        detail: `${pct}% of reference storage tier used`,
+        pct: Math.max(pct, state.mediaStorage.totalFiles > 0 ? 2 : 0),
+        source,
+      });
+    }
+
+    if (
+      typeof payload.totalProjects === "number" &&
+      Number.isFinite(payload.totalProjects) &&
+      payload.totalProjects >= 0
+    ) {
+      incoming.push({
+        id: "kpi_projects",
+        label: "Projects",
+        value: Math.round(payload.totalProjects).toLocaleString(),
+        sub: `Created in ${row.name}`,
+        detail: source === "mcp" ? "Synced via MCP" : "Synced via Push Ingest",
+        source,
+      });
+    }
+
+    if (incoming.length > 0) {
+      state.customMetrics = mergeCustomMetrics(baseMetrics, incoming, source);
+    }
+
+    const updatedCount =
+      incoming.length + (totalUsers !== undefined ? 1 : 0) + (activeUsers !== undefined ? 1 : 0);
+    summary = `POST /api/v1/ingest/metrics · ${updatedCount} KPI${updatedCount === 1 ? "" : "s"} updated`;
+    data = {
+      ...(totalUsers !== undefined ? { totalUsers } : {}),
+      ...(activeUsers !== undefined ? { activeUsers } : {}),
+      customMetrics: state.customMetrics || [],
+    };
   } else if (kind === "payments") {
     const ref =
       typeof payload.reference === "string" && payload.reference.trim()
