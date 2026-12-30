@@ -6,6 +6,10 @@ type RuntimeBindings = CloudflareEnv & {
   CONNECTOR_ENCRYPTION_KEY?: string;
   DEMO_SESSION_SECRET?: string;
   ALLOW_PUBLIC_SIGNUP?: string;
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_SECRET_KEY?: string;
+  TURNSTILE_HOSTNAMES?: string;
 };
 
 const DEV_SESSION_FALLBACK = "backdesk-local-dev-session-secret";
@@ -25,6 +29,9 @@ export async function getRuntimeEnv(): Promise<{
   sessionSecret: string;
   encryptionKey: string;
   allowPublicSignup: boolean;
+  turnstileSiteKey: string;
+  turnstileSecret: string;
+  turnstileHostnames: string[];
 }> {
   const env = await readCloudflareEnv();
   const db = env?.DB ?? null;
@@ -42,7 +49,36 @@ export async function getRuntimeEnv(): Promise<{
     env?.ALLOW_PUBLIC_SIGNUP ?? process.env.ALLOW_PUBLIC_SIGNUP;
   const allowPublicSignup = rawSignupFlag !== "false";
 
-  return { db, sessionSecret, encryptionKey, allowPublicSignup };
+  const turnstileSiteKey = (
+    env?.TURNSTILE_SITE_KEY ||
+    process.env.TURNSTILE_SITE_KEY ||
+    ""
+  ).trim();
+  const turnstileSecret = (
+    env?.TURNSTILE_SECRET ||
+    env?.TURNSTILE_SECRET_KEY ||
+    process.env.TURNSTILE_SECRET ||
+    process.env.TURNSTILE_SECRET_KEY ||
+    ""
+  ).trim();
+  const turnstileHostnames = (
+    env?.TURNSTILE_HOSTNAMES ||
+    process.env.TURNSTILE_HOSTNAMES ||
+    ""
+  )
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+
+  return {
+    db,
+    sessionSecret,
+    encryptionKey,
+    allowPublicSignup,
+    turnstileSiteKey,
+    turnstileSecret,
+    turnstileHostnames,
+  };
 }
 
 export async function getD1(): Promise<D1Database | null> {
