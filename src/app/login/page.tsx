@@ -67,7 +67,7 @@ export default function LoginPage() {
       }
 
       await refreshUser();
-      router.replace(mode === "signup" ? "/connections" : "/");
+      router.replace("/");
       router.refresh();
     } catch {
       setError("Network error. Please try again.");

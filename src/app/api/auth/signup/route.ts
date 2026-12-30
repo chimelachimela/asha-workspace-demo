@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import {
+  createSessionToken,
+  LEGACY_SESSION_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+} from "@/lib/auth";
 import { getRuntimeEnv } from "@/lib/cf-env";
 import { createUserWithOrg } from "@/lib/d1-store";
 import type { TechStackPreset, WorkspaceCurrency } from "@/lib/types";
@@ -90,6 +94,15 @@ export async function POST(req: NextRequest) {
       secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 7 * 24 * 60 * 60,
+    });
+    res.cookies.set({
+      name: LEGACY_SESSION_COOKIE_NAME,
+      value: "",
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 0,
     });
     return res;
   } catch {

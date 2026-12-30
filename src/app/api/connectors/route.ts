@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readSessionCookieValue, verifySessionToken } from "@/lib/auth";
 import { getRuntimeEnv } from "@/lib/cf-env";
 import {
+  deleteOrgConnector,
   disconnectOrgConnector,
   getDecryptedConnectorConfig,
   saveOrgConnector,
@@ -9,7 +10,7 @@ import {
 } from "@/lib/d1-store";
 import type { ConnectorId } from "@/lib/types";
 
-const VALID_CONNECTORS = new Set<ConnectorId>([
+const VALID_CONNECTORS = new Set<string>([
   "github",
   "linear",
   "stripe",
@@ -17,6 +18,12 @@ const VALID_CONNECTORS = new Set<ConnectorId>([
   "figma",
   "resend",
 ]);
+
+const CUSTOM_CONNECTOR_RE = /^custom_[a-z0-9_-]{2,48}$/;
+
+function isValidConnectorId(id: string): boolean {
+  return VALID_CONNECTORS.has(id) || CUSTOM_CONNECTOR_RE.test(id);
+}
 
 const SECRET_KEYS = new Set(["token", "apiKey"]);
 
@@ -138,21 +145,26 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as {
     orgId?: string;
     connectorId?: ConnectorId;
-    action?: "save" | "test_and_save" | "disconnect";
+    action?: "save" | "test_and_save" | "disconnect" | "delete_custom";
     config?: Record<string, string>;
   };
 
   const orgId = String(body.orgId || "").trim();
-  const connectorId = body.connectorId as ConnectorId;
+  const connectorId = String(body.connectorId || "").trim() as ConnectorId;
   const action = body.action || "save";
 
-  if (!orgId || !VALID_CONNECTORS.has(connectorId)) {
+  if (!orgId || !isValidConnectorId(connectorId)) {
     return NextResponse.json({ error: "Invalid orgId or connectorId." }, { status: 400 });
   }
 
   const allowed = await verifyOrgMembership(db, session.userId, orgId);
   if (!allowed) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+  }
+
+  if (action === "delete_custom" && CUSTOM_CONNECTOR_RE.test(connectorId)) {
+    await deleteOrgConnector(db, session.userId, orgId, connectorId);
+    return NextResponse.json({ ok: true, deleted: connectorId });
   }
 
   if (action === "disconnect") {
@@ -176,7 +188,7 @@ export async function POST(req: NextRequest) {
   let verified = false;
   let verificationMessage: string | undefined;
 
-  if (action === "test_and_save") {
+  if (action === "test_and_save" && VALID_CONNECTORS.has(connectorId)) {
     const existing = await getDecryptedConnectorConfig(db, orgId, connectorId, encryptionKey);
     const candidateSecrets = { ...existing.secrets, ...secretValues };
     const candidatePublic = { ...existing.publicConfig, ...publicConfig };

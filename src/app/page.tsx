@@ -2,16 +2,18 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Plug, RefreshCw, Settings } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Circle, Plug, RefreshCw, Settings, X } from "lucide-react";
 import {
   DEMO_RESET_EVENT,
   DEMO_UPDATED_EVENT,
   getOverviewData,
   loadDemoState,
   OPEN_WORKSPACE_SETTINGS_EVENT,
+  updateWorkspaceConfig,
 } from "@/lib/demo-client-store";
 import type { OverviewResponse, WorkspaceConfig } from "@/lib/types";
 import { formatBytes, formatCurrency } from "@/lib/utils";
+import { useRole } from "@/components/RoleContext";
 import { StatusBadge } from "@/components/StatusBadge";
 
 type MetricKey = "users" | "projects" | "imagekit" | "finance";
@@ -25,10 +27,14 @@ function formatDuration(seconds: number): string {
 }
 
 export default function OverviewPage() {
+  const { user } = useRole();
+  const isCloud = user?.isDemo === false;
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [workspace, setWorkspace] = useState<WorkspaceConfig | null>(null);
   const [hasUrgentTicket, setHasUrgentTicket] = useState(false);
   const [hasBlockedTask, setHasBlockedTask] = useState(false);
+  const [connectedCount, setConnectedCount] = useState(0);
+  const [teamCount, setTeamCount] = useState(1);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<MetricKey[]>([]);
@@ -53,6 +59,8 @@ export default function OverviewPage() {
       setHasUrgentTicket(
         state.tickets.some((t) => t.status !== "resolved" && t.priority === "urgent")
       );
+      setConnectedCount(state.connectors.filter((c) => c.status === "connected").length);
+      setTeamCount(state.teamMembers.length);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -106,6 +114,7 @@ export default function OverviewPage() {
   const activeRatio =
     kpis.totalUsers > 0 ? Math.round((kpis.activeUsers / kpis.totalUsers) * 100) : 0;
 
+  const badgeText = isCloud ? "Live" : "Demo";
   const metricMap: Record<
     MetricKey,
     {
@@ -123,7 +132,7 @@ export default function OverviewPage() {
       value: kpis.totalUsers.toLocaleString(),
       sub: `${kpis.activeUsers} active (30d)`,
       detail: `${activeRatio}% active accounts in connected dataset`,
-      badge: "Demo",
+      badge: badgeText,
       href: "/clients",
       pct: activeRatio,
     },
@@ -132,14 +141,14 @@ export default function OverviewPage() {
       value: kpis.totalProjects.toLocaleString(),
       sub: `Created in ${workspace.name}`,
       detail: "Total active workspaces across client accounts",
-      badge: "Demo",
+      badge: badgeText,
     },
     imagekit: {
       label: "Media CDN",
       value: formatBytes(kpis.imageKitUsedBytes),
       sub: `${kpis.imageKitFiles.toLocaleString()} files of ${formatBytes(kpis.imageKitQuotaBytes)}`,
       detail: `${kpis.imageKitUsagePercent}% of reference 20 GB storage tier used`,
-      badge: "Demo",
+      badge: badgeText,
       pct: Math.max(kpis.imageKitUsagePercent, kpis.imageKitFiles > 0 ? 2 : 0),
     },
     finance: {
@@ -147,7 +156,7 @@ export default function OverviewPage() {
       value: formatCurrency(kpis.grossRevenue, currency),
       sub: `Spend ${formatCurrency(kpis.monthlyExpenses, currency)}`,
       detail: `Net ${formatCurrency(kpis.netCashflow, currency)} · Plan Payments`,
-      badge: "Demo",
+      badge: badgeText,
       href: "/finance",
     },
   };
@@ -241,6 +250,109 @@ export default function OverviewPage() {
           </button>
         </div>
       </div>
+
+      {/* Calm Welcome & Getting Started Card (for new / cloud workspaces) */}
+      {!workspace.onboardingDismissed && (isCloud || workspace.id !== "org_asha") && (
+        <section className="bd-card p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-base font-bold text-[var(--ink)]">
+                Welcome to Backdesk
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
+                Your calm product operations desk — connect your codebase, tools, and team in 4 quick steps.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => updateWorkspaceConfig({ onboardingDismissed: true })}
+              aria-label="Dismiss getting started guide"
+              className="rounded-lg p-1.5 text-[var(--faint)] transition hover:bg-[var(--brand-soft)] hover:text-[var(--ink)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={openSettings}
+              className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--panel)] px-4 py-3 text-left transition hover:border-[var(--border-strong)]"
+            >
+              {workspace.logoDataUrl ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ok)]" />
+              ) : (
+                <Circle className="h-4 w-4 shrink-0 text-[var(--faint)]" />
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[var(--ink)]">
+                  1. Customize brand &amp; departments
+                </p>
+                <p className="truncate text-[11px] text-[var(--muted)]">
+                  Logo, currency, and team departments
+                </p>
+              </div>
+            </button>
+
+            <Link
+              href="/connections"
+              className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--panel)] px-4 py-3 transition hover:border-[var(--border-strong)]"
+            >
+              {appAnalytics.totalAppVisits > 0 ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ok)]" />
+              ) : (
+                <Circle className="h-4 w-4 shrink-0 text-[var(--faint)]" />
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[var(--ink)]">
+                  2. Connect AI agent (MCP) or codebase
+                </p>
+                <p className="truncate text-[11px] text-[var(--muted)]">
+                  Live agent access or Auto setup kit
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href="/connections"
+              className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--panel)] px-4 py-3 transition hover:border-[var(--border-strong)]"
+            >
+              {connectedCount > 0 ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ok)]" />
+              ) : (
+                <Circle className="h-4 w-4 shrink-0 text-[var(--faint)]" />
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[var(--ink)]">
+                  3. Connect GitHub, Figma, or Payments
+                </p>
+                <p className="truncate text-[11px] text-[var(--muted)]">
+                  Native &amp; custom tools with setup guides
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href="/team"
+              className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--panel)] px-4 py-3 transition hover:border-[var(--border-strong)]"
+            >
+              {teamCount > 1 ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--ok)]" />
+              ) : (
+                <Circle className="h-4 w-4 shrink-0 text-[var(--faint)]" />
+              )}
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[var(--ink)]">
+                  4. Invite your first teammate
+                </p>
+                <p className="truncate text-[11px] text-[var(--muted)]">
+                  Assign tasks, tickets, and departments
+                </p>
+              </div>
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* 4 Primary KPI Cards */}
       <section

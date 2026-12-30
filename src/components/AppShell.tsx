@@ -28,12 +28,15 @@ import {
 } from "lucide-react";
 import { STACK_LABELS } from "@/lib/agent-setup-kit";
 import {
+  addWorkspaceDepartment,
   clearCloudWorkspace,
   CLOUD_SYNC_EVENT,
   createOrganizationAsync,
+  deleteWorkspaceDepartment,
   DEMO_RESET_EVENT,
   DEMO_UPDATED_EVENT,
   getCloudSyncState,
+  getWorkspaceDepartments,
   loadDemoState,
   loadMultiOrgStore,
   OPEN_WORKSPACE_SETTINGS_EVENT,
@@ -116,11 +119,11 @@ const VIEW_AS_OPTIONS: { id: "full" | "ops_lead" | "member"; label: string }[] =
 ];
 
 const STACK_OPTIONS: TechStackPreset[] = [
+  "generic",
   "nextjs",
   "react-vite",
   "node-express",
   "python-fastapi",
-  "generic",
 ];
 
 const CURRENCY_OPTIONS: WorkspaceCurrency[] = ["NGN", "USD", "GBP", "EUR"];
@@ -159,6 +162,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [syncState, setSyncState] = useState<CloudSyncState>("idle");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [logoError, setLogoError] = useState("");
+  const [departmentsList, setDepartmentsList] = useState<string[]>([]);
+  const [newDeptName, setNewDeptName] = useState("");
   const [settingsForm, setSettingsForm] = useState<{
     name: string;
     tagline: string;
@@ -176,12 +181,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     name: "",
     tagline: "",
     currency: "USD" as WorkspaceCurrency,
-    stack: "nextjs" as TechStackPreset,
+    stack: "generic" as TechStackPreset,
   });
 
   const openBrandingSettings = () => {
-    const ws = loadDemoState().workspace;
+    const state = loadDemoState();
+    const ws = state.workspace;
     setLogoError("");
+    setNewDeptName("");
+    setDepartmentsList(getWorkspaceDepartments(state));
     setSettingsForm({
       name: ws.name,
       tagline: ws.tagline,
@@ -307,9 +315,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       name: "",
       tagline: "",
       currency: "USD",
-      stack: "nextjs",
+      stack: "generic",
     });
-    router.push("/connections");
+    router.push("/");
   };
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -495,6 +503,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
+              prefetch={false}
               onClick={() => setDrawerOpen(false)}
               className={cn(
                 "relative flex min-h-[44px] items-center gap-3.5 rounded-[14px] px-4 text-[14.5px] transition",
@@ -745,6 +754,66 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               />
               Auto-invert monochrome logo in dark mode
             </label>
+            <p className="text-[11px] text-[var(--faint)]">
+              Turn off for colored logos or logos with a solid background.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[var(--ink)]">
+              Departments
+            </label>
+            <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--paper)] p-2.5">
+              {departmentsList.map((dept) => (
+                <span
+                  key={dept}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--panel)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]"
+                >
+                  {dept}
+                  {departmentsList.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setDepartmentsList(deleteWorkspaceDepartment(dept))}
+                      aria-label={`Remove ${dept} department`}
+                      className="text-[var(--faint)] transition hover:text-[var(--danger)]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <input
+                value={newDeptName}
+                onChange={(e) => setNewDeptName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    if (newDeptName.trim()) {
+                      setDepartmentsList(addWorkspaceDepartment(newDeptName));
+                      setNewDeptName("");
+                    }
+                  }
+                }}
+                placeholder="Add department (e.g. Sales, Legal)"
+                className="flex-1 rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-3.5 py-2 text-xs outline-none focus:border-[var(--ink)]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (!newDeptName.trim()) return;
+                  setDepartmentsList(addWorkspaceDepartment(newDeptName));
+                  setNewDeptName("");
+                }}
+                className="bd-btn-ghost shrink-0 px-3.5 py-2 text-xs"
+              >
+                Add
+              </button>
+            </div>
+            <p className="text-[11px] text-[var(--faint)]">
+              Syncs automatically across Team, Tasks, and Docs.
+            </p>
           </div>
 
           <div className="space-y-1.5">

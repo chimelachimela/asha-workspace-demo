@@ -4,9 +4,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Check, ChevronDown, Copy, KeyRound, Pencil, UserPlus, Users } from "lucide-react";
 import {
   DEMO_RESET_EVENT,
+  DEMO_UPDATED_EVENT,
   getTeamWithCounts,
+  getWorkspaceDepartments,
   inviteMember,
   loadDemoState,
+  OPEN_WORKSPACE_SETTINGS_EVENT,
   patchMember,
 } from "@/lib/demo-client-store";
 import {
@@ -23,6 +26,7 @@ import { EmptyState, StatusBadge } from "@/components/StatusBadge";
 export default function TeamPage() {
   const { meta, actualRole, loading: roleLoading } = useRole();
   const [members, setMembers] = useState<TeamMember[]>([]);
+  const [departments, setDepartments] = useState<Department[]>(AGILE_DEPARTMENTS);
   const [deptFilter, setDeptFilter] = useState<"All" | Department>("All");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [error, setError] = useState("");
@@ -47,7 +51,9 @@ export default function TeamPage() {
 
   const load = useCallback(async () => {
     await fetch("/api/team", { cache: "no-store" }).catch(() => null);
-    setMembers(getTeamWithCounts(loadDemoState()));
+    const state = loadDemoState();
+    setMembers(getTeamWithCounts(state));
+    setDepartments(getWorkspaceDepartments(state));
   }, []);
 
   useEffect(() => {
@@ -58,10 +64,13 @@ export default function TeamPage() {
       setResetCodes({});
       void load();
     };
+    const onUpdate = () => setDepartments(getWorkspaceDepartments(loadDemoState()));
     window.addEventListener(DEMO_RESET_EVENT, onReset);
+    window.addEventListener(DEMO_UPDATED_EVENT, onUpdate);
     return () => {
       window.clearTimeout(id);
       window.removeEventListener(DEMO_RESET_EVENT, onReset);
+      window.removeEventListener(DEMO_UPDATED_EVENT, onUpdate);
     };
   }, [load]);
 
@@ -238,7 +247,7 @@ export default function TeamPage() {
                 }
                 className="rounded-full border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-1 text-[11px] font-bold text-[var(--ink)] outline-none"
               >
-                {AGILE_DEPARTMENTS.map((d) => (
+                {departments.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
@@ -345,7 +354,7 @@ export default function TeamPage() {
 
             {editingHatsId === m.id && (
               <div className="flex flex-wrap items-center gap-1.5 rounded-[12px] border border-[var(--border)] bg-[var(--panel)] p-2">
-                {AGILE_DEPARTMENTS.filter((d) => d !== m.department).map((d) => {
+                {departments.filter((d) => d !== m.department).map((d) => {
                   const active = (m.secondaryDepartments || []).includes(d);
                   return (
                     <button
@@ -403,7 +412,7 @@ export default function TeamPage() {
         >
           All ({members.length})
         </button>
-        {AGILE_DEPARTMENTS.map((dept) => {
+        {departments.map((dept) => {
           const count = members.filter((m) => m.department === dept).length;
           const active = deptFilter === dept;
           return (
@@ -422,6 +431,15 @@ export default function TeamPage() {
             </button>
           );
         })}
+        {isFullAccessRole(actualRole) && (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent(OPEN_WORKSPACE_SETTINGS_EVENT))}
+            className="bd-chip border border-dashed border-[var(--border-strong)] px-3 py-1.5 text-[11px] text-[var(--muted)] hover:text-[var(--ink)]"
+          >
+            Manage departments
+          </button>
+        )}
       </div>
 
       {error && (
@@ -513,7 +531,7 @@ export default function TeamPage() {
               }}
               className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-2.5 text-sm outline-none"
             >
-              {AGILE_DEPARTMENTS.map((d) => (
+              {departments.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
@@ -535,7 +553,7 @@ export default function TeamPage() {
               Also covers (optional)
             </p>
             <div className="flex flex-wrap gap-1.5">
-              {AGILE_DEPARTMENTS.filter((d) => d !== form.department).map((d) => {
+              {departments.filter((d) => d !== form.department).map((d) => {
                 const active = form.secondaryDepartments.includes(d);
                 return (
                   <button

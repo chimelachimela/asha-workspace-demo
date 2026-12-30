@@ -9,7 +9,7 @@ export type TechStackPreset =
   | "python-fastapi"
   | "generic";
 
-export type ConnectorId =
+export type NativeConnectorId =
   | "github"
   | "linear"
   | "stripe"
@@ -17,18 +17,30 @@ export type ConnectorId =
   | "figma"
   | "resend";
 
+export type ConnectorId = NativeConnectorId | (string & {});
+
 export type ConnectorStatus = "connected" | "configured" | "not_connected";
+
+export type ConnectorCategory =
+  | "Engineering"
+  | "Payments"
+  | "Design"
+  | "Email"
+  | "Analytics"
+  | "Support"
+  | "Custom";
 
 export interface OrgConnector {
   id: ConnectorId;
   name: string;
-  category: "Engineering" | "Payments" | "Design" | "Email";
+  category: ConnectorCategory;
   description: string;
   status: ConnectorStatus;
   authType: "oauth" | "api_key" | "embed";
   config: Record<string, string>;
   hasSecret?: boolean;
   secretHint?: string;
+  isCustom?: boolean;
   lastSyncedAt?: string;
 }
 
@@ -54,6 +66,8 @@ export interface WorkspaceConfig {
   webhookSecret: string;
   logoDataUrl?: string;
   logoAutoInvertDark?: boolean;
+  departments?: string[];
+  onboardingDismissed?: boolean;
 }
 
 export interface IntegrationStatus {
@@ -68,14 +82,7 @@ export interface IntegrationStatus {
   };
 }
 
-export type Department =
-  | "Executive"
-  | "Product"
-  | "Design"
-  | "Engineering"
-  | "Marketing"
-  | "Operations"
-  | "Finance";
+export type Department = string;
 
 export const AGILE_DEPARTMENTS: Department[] = [
   "Executive",

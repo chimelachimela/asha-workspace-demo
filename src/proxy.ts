@@ -15,6 +15,11 @@ const PUBLIC_PATHS = [
   "/logo-512.png",
 ];
 
+const NO_CACHE_HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+  Vary: "Cookie",
+};
+
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
@@ -27,10 +32,16 @@ export async function proxy(req: NextRequest) {
 
   if (!session) {
     if (pathname.startsWith("/api/")) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401, headers: NO_CACHE_HEADERS }
+      );
     }
     const loginUrl = new URL("/login", req.url);
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.redirect(loginUrl, {
+      status: 307,
+      headers: NO_CACHE_HEADERS,
+    });
   }
 
   return NextResponse.next();

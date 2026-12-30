@@ -15,32 +15,34 @@ import {
   type MultiOrgStore,
   type OrgWorkspaceData,
 } from "./demo-seed";
-import type {
-  BudgetItem,
-  CampaignSegment,
-  ClientRecord,
-  ClientSegment,
-  ConnectorId,
-  Department,
-  DocFolder,
-  EmailCampaign,
-  ExpenseItem,
-  IngestKind,
-  OrgConnector,
-  PaystackTransaction,
-  SupportTicket,
-  TaskItem,
-  TaskPriority,
-  TaskStatus,
-  TeamDocument,
-  TeamMember,
-  TechStackPreset,
-  TicketMessage,
-  TicketStatus,
-  UserRole,
-  WorkspaceConfig,
-  WorkspaceCurrency,
-  WorkReport,
+import {
+  AGILE_DEPARTMENTS,
+  type BudgetItem,
+  type CampaignSegment,
+  type ClientRecord,
+  type ClientSegment,
+  type ConnectorCategory,
+  type ConnectorId,
+  type Department,
+  type DocFolder,
+  type EmailCampaign,
+  type ExpenseItem,
+  type IngestKind,
+  type OrgConnector,
+  type PaystackTransaction,
+  type SupportTicket,
+  type TaskItem,
+  type TaskPriority,
+  type TaskStatus,
+  type TeamDocument,
+  type TeamMember,
+  type TechStackPreset,
+  type TicketMessage,
+  type TicketStatus,
+  type UserRole,
+  type WorkspaceConfig,
+  type WorkspaceCurrency,
+  type WorkReport,
 } from "./types";
 import { createId } from "./utils";
 
@@ -196,9 +198,16 @@ function normalizeOrg(raw: OrgWorkspaceData): OrgWorkspaceData {
     name,
     tagline: raw.workspace?.tagline || "Product Operations",
     currency: raw.workspace?.currency || "NGN",
-    stack: raw.workspace?.stack || "nextjs",
+    stack: raw.workspace?.stack || "generic",
     ingestKey: raw.workspace?.ingestKey || "wk_demo_asha_studio_9f4e2a1b",
     webhookSecret: raw.workspace?.webhookSecret || "whsec_demo_asha_7c8d3f1e",
+    logoDataUrl: raw.workspace?.logoDataUrl,
+    logoAutoInvertDark: raw.workspace?.logoAutoInvertDark,
+    departments:
+      Array.isArray(raw.workspace?.departments) && raw.workspace.departments.length > 0
+        ? raw.workspace.departments
+        : [...AGILE_DEPARTMENTS],
+    onboardingDismissed: Boolean(raw.workspace?.onboardingDismissed),
   };
   const connectors =
     Array.isArray(raw.connectors) && raw.connectors.length > 0
@@ -388,6 +397,15 @@ export async function createOrganizationAsync(input: {
   }
 }
 
+export function getWorkspaceDepartments(state?: OrgWorkspaceData): string[] {
+  const s = state || loadDemoState();
+  const list = s.workspace?.departments;
+  if (Array.isArray(list) && list.length > 0) {
+    return list;
+  }
+  return [...AGILE_DEPARTMENTS];
+}
+
 export function updateWorkspaceConfig(patch: Partial<WorkspaceConfig>): WorkspaceConfig {
   const state = loadDemoState();
   const next: WorkspaceConfig = {
@@ -404,9 +422,131 @@ export function updateWorkspaceConfig(patch: Partial<WorkspaceConfig>): Workspac
       patch.logoAutoInvertDark !== undefined
         ? patch.logoAutoInvertDark
         : state.workspace.logoAutoInvertDark,
+    departments:
+      patch.departments !== undefined
+        ? patch.departments.length > 0
+          ? patch.departments
+          : [...AGILE_DEPARTMENTS]
+        : state.workspace.departments,
+    onboardingDismissed:
+      patch.onboardingDismissed !== undefined
+        ? patch.onboardingDismissed
+        : state.workspace.onboardingDismissed,
   };
   saveDemoState({ ...state, workspace: next });
   return next;
+}
+
+export function addWorkspaceDepartment(name: string): string[] {
+  const state = loadDemoState();
+  const clean = name.trim();
+  const current = getWorkspaceDepartments(state);
+  if (!clean || current.some((d) => d.toLowerCase() === clean.toLowerCase())) {
+    return current;
+  }
+  const next = [...current, clean];
+  updateWorkspaceConfig({ departments: next });
+  return next;
+}
+
+export function renameWorkspaceDepartment(oldName: string, newName: string): string[] {
+  const state = loadDemoState();
+  const clean = newName.trim();
+  const current = getWorkspaceDepartments(state);
+  if (
+    !clean ||
+    clean === oldName ||
+    current.some((d) => d.toLowerCase() === clean.toLowerCase())
+  ) {
+    return current;
+  }
+  const nextDepartments = current.map((d) => (d === oldName ? clean : d));
+  saveDemoState({
+    ...state,
+    workspace: { ...state.workspace, departments: nextDepartments },
+    teamMembers: state.teamMembers.map((m) => ({
+      ...m,
+      department: m.department === oldName ? clean : m.department,
+      secondaryDepartments: m.secondaryDepartments.map((d) => (d === oldName ? clean : d)),
+    })),
+    tasks: state.tasks.map((t) =>
+      t.department === oldName ? { ...t, department: clean } : t
+    ),
+    documents: state.documents.map((doc) =>
+      doc.folder === oldName ? { ...doc, folder: clean } : doc
+    ),
+  });
+  return nextDepartments;
+}
+
+export function deleteWorkspaceDepartment(name: string): string[] {
+  const state = loadDemoState();
+  const current = getWorkspaceDepartments(state);
+  if (current.length <= 1) return current;
+  const nextDepartments = current.filter((d) => d !== name);
+  if (nextDepartments.length === current.length) return current;
+  const fallback = nextDepartments[0];
+  saveDemoState({
+    ...state,
+    workspace: { ...state.workspace, departments: nextDepartments },
+    teamMembers: state.teamMembers.map((m) => ({
+      ...m,
+      department: m.department === name ? fallback : m.department,
+      secondaryDepartments: m.secondaryDepartments.filter((d) => d !== name),
+    })),
+    tasks: state.tasks.map((t) =>
+      t.department === name ? { ...t, department: fallback } : t
+    ),
+    documents: state.documents.map((doc) =>
+      doc.folder === name ? { ...doc, folder: fallback } : doc
+    ),
+  });
+  return nextDepartments;
+}
+
+export function addCustomConnector(input: {
+  name: string;
+  category: ConnectorCategory;
+  description?: string;
+  authType: "api_key" | "embed";
+  url?: string;
+  apiKey?: string;
+}): OrgConnector {
+  const state = loadDemoState();
+  const slug = slugifyOrgName(input.name).slice(0, 24) || "app";
+  const id = `custom_${slug}_${Math.random().toString(36).slice(2, 6)}`;
+  const nowIso = new Date().toISOString();
+  const connector: OrgConnector = {
+    id,
+    name: input.name.trim(),
+    category: input.category,
+    description:
+      input.description?.trim() || "Custom API, webhook, or embed integration.",
+    status: "connected",
+    authType: input.authType,
+    config: {
+      customName: input.name.trim(),
+      customCategory: input.category,
+      customDescription:
+        input.description?.trim() || "Custom API, webhook, or embed integration.",
+      customAuthType: input.authType,
+      ...(input.url?.trim() ? { url: input.url.trim() } : {}),
+    },
+    hasSecret: Boolean(input.apiKey?.trim()),
+    secretHint: input.apiKey?.trim() ? "••••••••" : undefined,
+    isCustom: true,
+    lastSyncedAt: nowIso,
+  };
+  saveDemoState({ ...state, connectors: [...state.connectors, connector] });
+  return connector;
+}
+
+export function removeCustomConnector(id: ConnectorId): void {
+  const state = loadDemoState();
+  saveDemoState({
+    ...state,
+    connectors: state.connectors.filter((c) => c.id !== id),
+  });
 }
 
 export function rotateIngestKey(): string {

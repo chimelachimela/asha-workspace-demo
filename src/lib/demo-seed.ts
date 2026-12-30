@@ -1,5 +1,6 @@
-import type {
-  AppPageMetric,
+import {
+  AGILE_DEPARTMENTS,
+  type AppPageMetric,
   BudgetItem,
   ClientRecord,
   Department,
@@ -1523,7 +1524,7 @@ export function createBlankOrgData(
     name: string;
     tagline?: string;
     currency: WorkspaceCurrency;
-    stack: TechStackPreset;
+    stack?: TechStackPreset;
     founderName?: string;
     founderEmail?: string;
   },
@@ -1544,7 +1545,7 @@ export function createBlankOrgData(
       name: cleanName,
       tagline: input.tagline?.trim() || "Plug-and-play product workspace",
       currency: input.currency,
-      stack: input.stack,
+      stack: input.stack || "generic",
       ingestKey:
         id === "org_starter"
           ? "wk_demo_starter_app_3a7c9d2e"
@@ -1553,6 +1554,8 @@ export function createBlankOrgData(
         id === "org_starter"
           ? "whsec_demo_starter_4b8e1f0a"
           : generateDemoKey("whsec_demo"),
+      departments: [...AGILE_DEPARTMENTS],
+      onboardingDismissed: false,
     },
     connectors: createConnectorCatalog([], nowIso),
     ingestLog: [],
@@ -1572,10 +1575,27 @@ export function createBlankOrgData(
     ],
     tasks: [
       {
-        id: `task_${slug}_connect`,
-        title: `Connect ${cleanName} codebase with WORKSPACE_CONNECT.md`,
+        id: `task_${slug}_brand`,
+        title: `Customize ${cleanName} logo, departments, and display currency`,
         description:
-          "Open Connections, copy the agent setup prompt, and wire up page events and support ticket forwarding.",
+          "Click the top-left workspace menu (or the gear icon on Overview) to upload your logo, set currency, and tailor departments for Team, Tasks, and Docs.",
+        status: "todo",
+        priority: "medium",
+        assigneeName: founderName,
+        assigneeEmail: founderEmail,
+        dueDate: new Date(nowMs + 1 * DAY).toISOString().slice(0, 10),
+        moduleTag: "Onboarding",
+        sprint: "Day 1 Setup",
+        department: "Design",
+        progress: 0,
+        blockedByTaskId: null,
+        createdAt: nowIso,
+      },
+      {
+        id: `task_${slug}_connect`,
+        title: `Connect ${cleanName} codebase via MCP or WORKSPACE_CONNECT.md`,
+        description:
+          "Open Connections to connect Claude, Cursor, ChatGPT, or Antigravity directly over MCP — or copy the Auto / Any Stack setup kit into your repo.",
         status: "todo",
         priority: "high",
         assigneeName: founderName,
@@ -1584,6 +1604,23 @@ export function createBlankOrgData(
         moduleTag: "Onboarding",
         sprint: "Day 1 Setup",
         department: "Engineering",
+        progress: 0,
+        blockedByTaskId: null,
+        createdAt: nowIso,
+      },
+      {
+        id: `task_${slug}_team`,
+        title: `Connect GitHub or payments and invite your first teammate`,
+        description:
+          "Add a native or custom connector in Connections, then invite teammates in Team so tasks and support tickets can be assigned.",
+        status: "todo",
+        priority: "medium",
+        assigneeName: founderName,
+        assigneeEmail: founderEmail,
+        dueDate: new Date(nowMs + 3 * DAY).toISOString().slice(0, 10),
+        moduleTag: "Onboarding",
+        sprint: "Day 1 Setup",
+        department: "Operations",
         progress: 0,
         blockedByTaskId: null,
         createdAt: nowIso,
@@ -1616,7 +1653,7 @@ export function createMultiOrgSeed(nowMs = Date.now()): MultiOrgStore {
       name: "Starter Product",
       tagline: "Day 1 blank SaaS workspace",
       currency: "USD",
-      stack: "nextjs",
+      stack: "generic",
     },
     nowMs
   );

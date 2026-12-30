@@ -1,6 +1,7 @@
 import { decryptSecretJson, encryptSecretJson, generateSecureKey, hashPassword, maskSecret, verifyPassword } from "./crypto";
 import { createBlankOrgData, createConnectorCatalog, slugifyOrgName, type OrgWorkspaceData } from "./demo-seed";
 import type {
+  ConnectorCategory,
   ConnectorId,
   ConnectorStatus,
   Department,
@@ -76,7 +77,7 @@ const VALID_STACKS = new Set<TechStackPreset>([
   "python-fastapi",
   "generic",
 ]);
-const VALID_CONNECTORS = new Set<ConnectorId>([
+const VALID_CONNECTORS = new Set<string>([
   "github",
   "linear",
   "stripe",
@@ -85,14 +86,20 @@ const VALID_CONNECTORS = new Set<ConnectorId>([
   "resend",
 ]);
 
+const CUSTOM_CONNECTOR_RE = /^custom_[a-z0-9_-]{2,48}$/;
+
+function isValidConnectorId(id: string): boolean {
+  return VALID_CONNECTORS.has(id) || CUSTOM_CONNECTOR_RE.test(id);
+}
+
 function normalizeCurrency(v: string | undefined): WorkspaceCurrency {
   const upper = (v || "USD").toUpperCase() as WorkspaceCurrency;
   return VALID_CURRENCIES.has(upper) ? upper : "USD";
 }
 
 function normalizeStack(v: string | undefined): TechStackPreset {
-  const clean = (v || "nextjs") as TechStackPreset;
-  return VALID_STACKS.has(clean) ? clean : "nextjs";
+  const clean = (v || "generic") as TechStackPreset;
+  return VALID_STACKS.has(clean) ? clean : "generic";
 }
 
 function parseJsonObject(raw: string | null | undefined): Record<string, string> {
@@ -114,7 +121,7 @@ function mergeConnectors(rows: ConnectorRow[]): OrgConnector[] {
   const catalog = createConnectorCatalog([], new Date().toISOString());
   const byId = new Map(rows.map((r) => [r.connector_id, r]));
 
-  return catalog.map((base) => {
+  const nativeMerged: OrgConnector[] = catalog.map((base) => {
     const row = byId.get(base.id);
     if (!row) {
       return {
@@ -134,6 +141,30 @@ function mergeConnectors(rows: ConnectorRow[]): OrgConnector[] {
       lastSyncedAt: row.last_synced_at || undefined,
     };
   });
+
+  const customMerged: OrgConnector[] = rows
+    .filter((r) => !VALID_CONNECTORS.has(r.connector_id) && CUSTOM_CONNECTOR_RE.test(r.connector_id))
+    .map((row) => {
+      const cfg = parseJsonObject(row.public_config_json);
+      return {
+        id: row.connector_id,
+        name: cfg.customName || "Custom Connection",
+        category: (cfg.customCategory as ConnectorCategory) || "Custom",
+        description: cfg.customDescription || "Custom API, webhook, or embed integration.",
+        status: (row.status as ConnectorStatus) || "connected",
+        authType:
+          cfg.customAuthType === "embed" || cfg.customAuthType === "oauth"
+            ? cfg.customAuthType
+            : "api_key",
+        config: cfg,
+        hasSecret: Boolean(row.secret_encrypted),
+        secretHint: row.secret_hint || undefined,
+        isCustom: true,
+        lastSyncedAt: row.last_synced_at || undefined,
+      };
+    });
+
+  return [...nativeMerged, ...customMerged];
 }
 
 function mapIngestRows(rows: IngestRow[]): IngestLogEntry[] {
@@ -176,6 +207,10 @@ function hydrateOrgRow(
     webhookSecret: row.webhook_secret,
     logoDataUrl: row.logo_data_url || undefined,
     logoAutoInvertDark: row.logo_auto_invert_dark !== 0,
+    departments: Array.isArray(parsed.workspace?.departments)
+      ? parsed.workspace.departments
+      : undefined,
+    onboardingDismissed: Boolean(parsed.workspace?.onboardingDismissed),
   };
 
   return {
@@ -646,7 +681,7 @@ export async function saveOrgConnector(
     encryptionKey: string;
   }
 ): Promise<OrgConnector | null> {
-  if (!VALID_CONNECTORS.has(connectorId)) return null;
+  if (!isValidConnectorId(connectorId)) return null;
   const allowed = await verifyOrgMembership(db, userId, orgId);
   if (!allowed) return null;
 
@@ -701,13 +736,34 @@ export async function saveOrgConnector(
     )
     .run();
 
-  const base = createConnectorCatalog([], nowIso).find((c) => c.id === connectorId)!;
+  const nativeBase = createConnectorCatalog([], nowIso).find((c) => c.id === connectorId);
+  if (nativeBase) {
+    return {
+      ...nativeBase,
+      status: params.status,
+      config: params.publicConfig,
+      hasSecret: Boolean(secretEncrypted),
+      secretHint: secretHint || undefined,
+      lastSyncedAt: syncedAt,
+    };
+  }
+
   return {
-    ...base,
+    id: connectorId,
+    name: params.publicConfig.customName || "Custom Connection",
+    category: (params.publicConfig.customCategory as ConnectorCategory) || "Custom",
+    description:
+      params.publicConfig.customDescription || "Custom API, webhook, or embed integration.",
     status: params.status,
+    authType:
+      params.publicConfig.customAuthType === "embed" ||
+      params.publicConfig.customAuthType === "oauth"
+        ? params.publicConfig.customAuthType
+        : "api_key",
     config: params.publicConfig,
     hasSecret: Boolean(secretEncrypted),
     secretHint: secretHint || undefined,
+    isCustom: true,
     lastSyncedAt: syncedAt,
   };
 }
@@ -718,7 +774,7 @@ export async function disconnectOrgConnector(
   orgId: string,
   connectorId: ConnectorId
 ): Promise<OrgConnector | null> {
-  if (!VALID_CONNECTORS.has(connectorId)) return null;
+  if (!isValidConnectorId(connectorId)) return null;
   const allowed = await verifyOrgMembership(db, userId, orgId);
   if (!allowed) return null;
 
@@ -738,15 +794,43 @@ export async function disconnectOrgConnector(
     .bind(orgId, connectorId, nowIso)
     .run();
 
-  const base = createConnectorCatalog([], nowIso).find((c) => c.id === connectorId)!;
+  const nativeBase = createConnectorCatalog([], nowIso).find((c) => c.id === connectorId);
+  if (!nativeBase) {
+    return {
+      id: connectorId,
+      name: "Custom Connection",
+      category: "Custom",
+      description: "Custom API, webhook, or embed integration.",
+      status: "not_connected",
+      authType: "api_key",
+      config: {},
+      isCustom: true,
+    };
+  }
   return {
-    ...base,
+    ...nativeBase,
     status: "not_connected",
     config: {},
     hasSecret: false,
     secretHint: undefined,
     lastSyncedAt: undefined,
   };
+}
+
+export async function deleteOrgConnector(
+  db: D1Database,
+  userId: string,
+  orgId: string,
+  connectorId: ConnectorId
+): Promise<boolean> {
+  if (!CUSTOM_CONNECTOR_RE.test(connectorId)) return false;
+  const allowed = await verifyOrgMembership(db, userId, orgId);
+  if (!allowed) return false;
+  await db
+    .prepare("DELETE FROM org_connectors WHERE org_id = ? AND connector_id = ?")
+    .bind(orgId, connectorId)
+    .run();
+  return true;
 }
 
 export async function findD1OrgByIngestKey(

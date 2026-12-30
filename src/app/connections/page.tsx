@@ -6,12 +6,15 @@ import {
   Code2,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   EyeOff,
   FileCode2,
+  Plus,
   RefreshCw,
   Send,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import {
   generateConnectKitMarkdown,
@@ -19,16 +22,19 @@ import {
   STACK_LABELS,
 } from "@/lib/agent-setup-kit";
 import {
+  addCustomConnector,
   DEMO_RESET_EVENT,
   DEMO_UPDATED_EVENT,
   loadDemoState,
   recordIngestResult,
+  removeCustomConnector,
   rotateIngestKeyAsync,
   syncActiveOrgFromServer,
   updateConnector,
   updateWorkspaceConfig,
 } from "@/lib/demo-client-store";
 import type {
+  ConnectorCategory,
   ConnectorId,
   IngestKind,
   IngestLogEntry,
@@ -44,11 +50,11 @@ import { useRole } from "@/components/RoleContext";
 import { RestrictedState, StatusBadge } from "@/components/StatusBadge";
 
 const STACK_KEYS: TechStackPreset[] = [
+  "generic",
   "nextjs",
   "react-vite",
   "node-express",
   "python-fastapi",
-  "generic",
 ];
 
 const INGEST_ENDPOINTS: Array<{
@@ -108,7 +114,7 @@ const INGEST_ENDPOINTS: Array<{
   },
 ];
 
-const CONNECTOR_FIELDS: Record<ConnectorId, Array<{ key: string; label: string; placeholder: string; secret?: boolean }>> = {
+const CONNECTOR_FIELDS: Record<string, Array<{ key: string; label: string; placeholder: string; secret?: boolean }>> = {
   github: [
     { key: "token", label: "GitHub Token (demo masked)", placeholder: "ghp_••••••••", secret: true },
     { key: "repos", label: "Repositories (comma-separated)", placeholder: "org/app, org/api" },
@@ -134,6 +140,78 @@ const CONNECTOR_FIELDS: Record<ConnectorId, Array<{ key: string; label: string; 
   ],
 };
 
+const CUSTOM_FIELDS: Array<{ key: string; label: string; placeholder: string; secret?: boolean }> = [
+  { key: "url", label: "Endpoint / App URL (optional)", placeholder: "https://api.example.com" },
+  { key: "apiKey", label: "API Key / Secret (optional)", placeholder: "key_••••••••", secret: true },
+];
+
+const CONNECTOR_GUIDES: Record<string, { steps: string[]; docsUrl: string; docsLabel: string }> = {
+  github: {
+    steps: [
+      "Open GitHub → Settings → Developer settings → Personal access tokens (classic or fine-grained).",
+      "Generate a token with 'repo' scope (read-only is enough to view PRs/issues).",
+      "Enter repos as owner/name, separated by commas (e.g. acme/web, acme/api).",
+    ],
+    docsUrl: "https://github.com/settings/tokens",
+    docsLabel: "Open GitHub tokens",
+  },
+  linear: {
+    steps: [
+      "Open Linear → Settings → Security & access → Personal API keys.",
+      "Create a key labeled 'Backdesk' and copy it.",
+      "Enter your Team Key from Linear URL (e.g. ENG).",
+    ],
+    docsUrl: "https://linear.app/settings/api",
+    docsLabel: "Open Linear API settings",
+  },
+  stripe: {
+    steps: [
+      "Open Stripe Dashboard → Developers → API keys.",
+      "Copy a restricted or secret key (sk_test_... or sk_live_...).",
+      "Optionally copy your /api/v1/ingest/payments webhook URL below.",
+    ],
+    docsUrl: "https://dashboard.stripe.com/apikeys",
+    docsLabel: "Open Stripe API keys",
+  },
+  paystack: {
+    steps: [
+      "Open Paystack Dashboard → Settings → API Keys & Webhooks.",
+      "Copy your Test or Live Secret Key (sk_test_... or sk_live_...).",
+      "Set default currency (NGN, GHS, KES, or USD).",
+    ],
+    docsUrl: "https://dashboard.paystack.com/#/settings/developers",
+    docsLabel: "Open Paystack keys",
+  },
+  figma: {
+    steps: [
+      "Open any Figma design file, click Share → Copy link.",
+      "Paste Figma links directly inside Tasks or Docs to embed interactive previews.",
+      "Enter a team label below so teammates know which design system is linked.",
+    ],
+    docsUrl: "https://www.figma.com/developers/embed",
+    docsLabel: "Figma embed docs",
+  },
+  resend: {
+    steps: [
+      "Open Resend Dashboard → API Keys → Create API Key.",
+      "Verify your sending domain under Domains before sending campaigns.",
+      "Enter the verified sender email (e.g. hello@yourproduct.com).",
+    ],
+    docsUrl: "https://resend.com/api-keys",
+    docsLabel: "Open Resend API keys",
+  },
+};
+
+const CUSTOM_CATEGORIES: ConnectorCategory[] = [
+  "Analytics",
+  "Support",
+  "Engineering",
+  "Payments",
+  "Design",
+  "Email",
+  "Custom",
+];
+
 export default function ConnectionsPage() {
   const { user, meta, loading: roleLoading } = useRole();
   const isCloud = user?.isDemo === false;
@@ -158,6 +236,24 @@ export default function ConnectionsPage() {
   const [connectorError, setConnectorError] = useState("");
   const [connectorSuccess, setConnectorSuccess] = useState("");
   const [revealSecretFields, setRevealSecretFields] = useState<Record<string, boolean>>({});
+  const [addCustomOpen, setAddCustomOpen] = useState(false);
+  const [customBusy, setCustomBusy] = useState(false);
+  const [customError, setCustomError] = useState("");
+  const [customForm, setCustomForm] = useState<{
+    name: string;
+    category: ConnectorCategory;
+    description: string;
+    authType: "api_key" | "embed";
+    url: string;
+    apiKey: string;
+  }>({
+    name: "",
+    category: "Custom",
+    description: "",
+    authType: "api_key",
+    url: "",
+    apiKey: "",
+  });
 
   const load = useCallback(() => {
     const state = loadDemoState();
@@ -279,13 +375,17 @@ export default function ConnectionsPage() {
     setRevealSecretFields({});
   };
 
-  const submitConnectorAction = async (action: "save" | "test_and_save" | "disconnect") => {
+  const submitConnectorAction = async (
+    action: "save" | "test_and_save" | "disconnect" | "delete_custom"
+  ) => {
     if (!activeConnector) return;
     setConnectorError("");
     setConnectorSuccess("");
 
     if (!isCloud) {
-      if (action === "disconnect") {
+      if (action === "delete_custom") {
+        removeCustomConnector(activeConnector.id);
+      } else if (action === "disconnect") {
         updateConnector(activeConnector.id, {
           status: "not_connected",
           config: {},
@@ -347,6 +447,77 @@ export default function ConnectionsPage() {
 
   const handleDisconnectConnector = () => {
     void submitConnectorAction("disconnect");
+  };
+
+  const handleAddCustomConnector = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customForm.name.trim()) return;
+    setCustomError("");
+
+    if (!isCloud) {
+      addCustomConnector(customForm);
+      setAddCustomOpen(false);
+      setCustomForm({
+        name: "",
+        category: "Custom",
+        description: "",
+        authType: "api_key",
+        url: "",
+        apiKey: "",
+      });
+      load();
+      return;
+    }
+
+    setCustomBusy(true);
+    try {
+      const slug = customForm.name
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 20) || "app";
+      const connectorId = `custom_${slug}_${Date.now().toString(36).slice(-4)}`;
+      const res = await fetch("/api/connectors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orgId: workspace.id,
+          connectorId,
+          action: "save",
+          config: {
+            customName: customForm.name.trim(),
+            customCategory: customForm.category,
+            customDescription:
+              customForm.description.trim() ||
+              "Custom API, webhook, or embed integration.",
+            customAuthType: customForm.authType,
+            ...(customForm.url.trim() ? { url: customForm.url.trim() } : {}),
+            ...(customForm.apiKey.trim() ? { apiKey: customForm.apiKey.trim() } : {}),
+          },
+        }),
+      });
+      if (!res.ok) {
+        const json = (await res.json().catch(() => ({}))) as { error?: string };
+        setCustomError(json.error || "Could not add custom connection.");
+        return;
+      }
+      await syncActiveOrgFromServer(workspace.id);
+      setAddCustomOpen(false);
+      setCustomForm({
+        name: "",
+        category: "Custom",
+        description: "",
+        authType: "api_key",
+        url: "",
+        apiKey: "",
+      });
+      load();
+    } catch {
+      setCustomError("Network error while adding custom connection.");
+    } finally {
+      setCustomBusy(false);
+    }
   };
 
   const handleStackChange = (stack: TechStackPreset) => {
@@ -528,12 +699,12 @@ export default function ConnectionsPage() {
         )}
       </section>
 
-      {/* Section 2: Native Connectors */}
+      {/* Section 2: Native & Custom Connectors */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold tracking-tight text-[var(--ink)]">
-              Native Connectors
+              Native &amp; Custom Connectors
             </h2>
             <p className="text-xs text-[var(--muted)]">
               {connectedCount} of {connectors.length} configured for {workspace.name}{" "}
@@ -542,6 +713,17 @@ export default function ConnectionsPage() {
                 : "(demo mode — stored locally in browser)."}
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setCustomError("");
+              setAddCustomOpen(true);
+            }}
+            className="bd-btn-ghost px-3.5 py-2 text-xs"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Custom Connection
+          </button>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -646,7 +828,7 @@ export default function ConnectionsPage() {
           )}
 
           <p className="text-[11px] text-[var(--muted)]">
-            Exposes 8 workspace tools: overview KPIs, tasks (list &amp; create), tickets (list &amp; create), analytics events, payments, and setup kit.
+            <strong>Live two-way connection</strong> — your AI agent can read KPIs, create tasks, inspect tickets, and send test pings directly. Use the Agent Setup Kit below when wiring HTTP push calls inside your app&apos;s own source code.
           </p>
         </div>
       </section>
@@ -661,7 +843,7 @@ export default function ConnectionsPage() {
                 Agent Setup Kit (WORKSPACE_CONNECT.md)
               </h2>
               <p className="mt-0.5 text-xs text-[var(--muted)]">
-                Point Antigravity, Cursor, Claude Code, or Codex at this file to wire up your codebase automatically.
+                Static setup guide for wiring push events inside your app&apos;s source code. Defaults to <strong>Auto / Any Stack</strong> so your coding agent detects your framework automatically.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -771,13 +953,33 @@ export default function ConnectionsPage() {
       >
         {activeConnector && (
           <form onSubmit={handleSaveConnector} className="space-y-4">
+            {CONNECTOR_GUIDES[activeConnector.id] && (
+              <div className="space-y-1.5 rounded-2xl border border-[var(--border)] bg-[var(--paper)] p-3.5 text-[11.5px] text-[var(--muted)]">
+                <p className="font-bold text-[var(--ink)]">Where to find this</p>
+                <ol className="list-decimal space-y-1 pl-4 leading-relaxed">
+                  {CONNECTOR_GUIDES[activeConnector.id].steps.map((step, idx) => (
+                    <li key={idx}>{step}</li>
+                  ))}
+                </ol>
+                <a
+                  href={CONNECTOR_GUIDES[activeConnector.id].docsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 font-semibold text-[var(--ink)] hover:underline"
+                >
+                  {CONNECTOR_GUIDES[activeConnector.id].docsLabel}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            )}
+
             {isCloud && activeConnector.hasSecret && (
               <div className="rounded-xl border border-[var(--ok)]/25 bg-[var(--ok)]/10 px-3 py-2 text-[11px] font-semibold text-[var(--ok)]">
                 Saved secret: <span className="font-mono">{activeConnector.secretHint || "••••••••"}</span> (leave blank to keep)
               </div>
             )}
 
-            {CONNECTOR_FIELDS[activeConnector.id].map((field) => {
+            {(CONNECTOR_FIELDS[activeConnector.id] || CUSTOM_FIELDS).map((field) => {
               const revealed = Boolean(revealSecretFields[field.key]);
               return (
                 <div key={field.key} className="space-y-1.5">
@@ -830,20 +1032,30 @@ export default function ConnectionsPage() {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-              {activeConnector.status === "connected" ? (
-                <button
-                  type="button"
-                  disabled={connectorBusy}
-                  onClick={handleDisconnectConnector}
-                  className="text-xs font-semibold text-[var(--danger)] hover:underline disabled:opacity-50"
-                >
-                  Disconnect
-                </button>
-              ) : (
-                <span />
-              )}
+              <div className="flex items-center gap-3">
+                {activeConnector.isCustom ? (
+                  <button
+                    type="button"
+                    disabled={connectorBusy}
+                    onClick={() => void submitConnectorAction("delete_custom")}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--danger)] hover:underline disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
+                  </button>
+                ) : activeConnector.status === "connected" ? (
+                  <button
+                    type="button"
+                    disabled={connectorBusy}
+                    onClick={handleDisconnectConnector}
+                    className="text-xs font-semibold text-[var(--danger)] hover:underline disabled:opacity-50"
+                  >
+                    Disconnect
+                  </button>
+                ) : null}
+              </div>
               <div className="flex flex-wrap gap-2">
-                {isCloud && (
+                {isCloud && !activeConnector.isCustom && (
                   <button
                     type="button"
                     disabled={connectorBusy}
@@ -860,7 +1072,7 @@ export default function ConnectionsPage() {
                 >
                   {connectorBusy
                     ? "Verifying..."
-                    : isCloud
+                    : isCloud && !activeConnector.isCustom
                       ? "Test & Save"
                       : "Save & Connect"}
                 </button>
@@ -868,6 +1080,130 @@ export default function ConnectionsPage() {
             </div>
           </form>
         )}
+      </Modal>
+
+      {/* Add Custom Connection Modal */}
+      <Modal
+        open={addCustomOpen}
+        onClose={() => setAddCustomOpen(false)}
+        title="Add Custom Connection"
+        description="Connect any API, analytics tool, payment provider, webhook, or embed link outside the 6 built-in connectors."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleAddCustomConnector} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[var(--ink)]">
+              Tool / Connection name
+            </label>
+            <input
+              required
+              value={customForm.name}
+              onChange={(e) => setCustomForm({ ...customForm, name: e.target.value })}
+              placeholder="e.g. Flutterwave, PostHog, Slack, Intercom"
+              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[var(--ink)]">Category</label>
+              <select
+                value={customForm.category}
+                onChange={(e) =>
+                  setCustomForm({
+                    ...customForm,
+                    category: e.target.value as ConnectorCategory,
+                  })
+                }
+                className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-2.5 text-sm outline-none"
+              >
+                {CUSTOM_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[var(--ink)]">Type</label>
+              <select
+                value={customForm.authType}
+                onChange={(e) =>
+                  setCustomForm({
+                    ...customForm,
+                    authType: e.target.value as "api_key" | "embed",
+                  })
+                }
+                className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-2.5 text-sm outline-none"
+              >
+                <option value="api_key">API Key / Webhook</option>
+                <option value="embed">Embed Link</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[var(--ink)]">
+              Description (optional)
+            </label>
+            <input
+              value={customForm.description}
+              onChange={(e) => setCustomForm({ ...customForm, description: e.target.value })}
+              placeholder="What does this tool sync or link to?"
+              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[var(--ink)]">
+              Endpoint / URL (optional)
+            </label>
+            <input
+              value={customForm.url}
+              onChange={(e) => setCustomForm({ ...customForm, url: e.target.value })}
+              placeholder="https://api.example.com"
+              className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
+            />
+          </div>
+
+          {customForm.authType === "api_key" && (
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-[var(--ink)]">
+                API Key / Secret (optional)
+              </label>
+              <input
+                type="password"
+                value={customForm.apiKey}
+                onChange={(e) => setCustomForm({ ...customForm, apiKey: e.target.value })}
+                placeholder="Encrypted at rest in cloud mode"
+                className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-4 py-2.5 text-sm outline-none focus:border-[var(--ink)]"
+              />
+            </div>
+          )}
+
+          {customError && (
+            <p className="rounded-xl bg-[var(--danger)]/10 px-3 py-2 text-xs font-semibold text-[var(--danger)]">
+              {customError}
+            </p>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setAddCustomOpen(false)}
+              className="bd-btn-ghost px-4 py-2 text-xs"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={customBusy}
+              className="bd-btn px-5 py-2 text-xs disabled:opacity-60"
+            >
+              {customBusy ? "Adding..." : "Add Connection"}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

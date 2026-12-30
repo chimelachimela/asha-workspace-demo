@@ -22,6 +22,8 @@ import {
   addTask,
   deleteTask,
   DEMO_RESET_EVENT,
+  DEMO_UPDATED_EVENT,
+  getWorkspaceDepartments,
   inviteMember,
   loadDemoState,
   patchTask,
@@ -109,6 +111,7 @@ export default function TasksPage() {
   const { meta, user } = useRole();
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
+  const [departments, setDepartments] = useState<Department[]>(AGILE_DEPARTMENTS);
   const [selectedStatuses, setSelectedStatuses] = useState<TaskStatus[]>([]);
   const [sprintFilter, setSprintFilter] = useState<string>("All");
   const [deptFilter, setDeptFilter] = useState<"All" | Department>("All");
@@ -159,6 +162,7 @@ export default function TasksPage() {
     const state = loadDemoState();
     setTasks(state.tasks);
     setMembers(state.teamMembers);
+    setDepartments(getWorkspaceDepartments(state));
   }, []);
 
   const loadGithub = useCallback(async () => {
@@ -186,10 +190,13 @@ export default function TasksPage() {
       void load();
       void loadGithub();
     };
+    const onUpdate = () => setDepartments(getWorkspaceDepartments(loadDemoState()));
     window.addEventListener(DEMO_RESET_EVENT, onReset);
+    window.addEventListener(DEMO_UPDATED_EVENT, onUpdate);
     return () => {
       window.clearTimeout(id);
       window.removeEventListener(DEMO_RESET_EVENT, onReset);
+      window.removeEventListener(DEMO_UPDATED_EVENT, onUpdate);
     };
   }, [load, loadGithub]);
 
@@ -673,7 +680,7 @@ export default function TasksPage() {
                   className="rounded-full border border-[var(--border-strong)] bg-[var(--paper)] px-3 py-1.5 text-xs font-semibold text-[var(--ink)] outline-none"
                 >
                   <option value="All">All departments</option>
-                  {AGILE_DEPARTMENTS.map((d) => (
+                  {departments.map((d) => (
                     <option key={d} value={d}>
                       {d}
                     </option>
@@ -957,7 +964,7 @@ export default function TasksPage() {
                     }
                     className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-xs font-semibold outline-none"
                   >
-                    {AGILE_DEPARTMENTS.map((d) => (
+                    {departments.map((d) => (
                       <option key={d} value={d}>
                         {d}
                       </option>
@@ -1168,7 +1175,7 @@ export default function TasksPage() {
               }
               className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-2.5 text-sm outline-none"
             >
-              {AGILE_DEPARTMENTS.map((d) => (
+              {departments.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
@@ -1288,7 +1295,7 @@ export default function TasksPage() {
               }
               className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-2.5 text-sm outline-none"
             >
-              {AGILE_DEPARTMENTS.map((d) => (
+              {departments.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>

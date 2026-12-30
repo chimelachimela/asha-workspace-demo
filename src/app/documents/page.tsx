@@ -18,7 +18,10 @@ import {
   addDocument,
   deleteDocument,
   DEMO_RESET_EVENT,
+  DEMO_UPDATED_EVENT,
+  getWorkspaceDepartments,
   loadDemoState,
+  OPEN_WORKSPACE_SETTINGS_EVENT,
   updateDocument,
 } from "@/lib/demo-client-store";
 import { FigmaIcon } from "@/components/BrandIcons";
@@ -184,6 +187,7 @@ export default function DocumentsPage() {
   const { user } = useRole();
   const [docs, setDocs] = useState<TeamDocument[]>([]);
   const [members, setMembers] = useState<TeamMember[]>([]);
+  const [departments, setDepartments] = useState<DocFolder[]>(AGILE_DEPARTMENTS);
   const [selectedFolders, setSelectedFolders] = useState<DocFolder[]>([]);
   const [query, setQuery] = useState("");
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
@@ -213,6 +217,7 @@ export default function DocumentsPage() {
     const state = loadDemoState();
     setDocs(state.documents);
     setMembers(state.teamMembers);
+    setDepartments(getWorkspaceDepartments(state));
   }, []);
 
   useEffect(() => {
@@ -224,10 +229,13 @@ export default function DocumentsPage() {
       setDocMode("preview");
       void load();
     };
+    const onUpdate = () => setDepartments(getWorkspaceDepartments(loadDemoState()));
     window.addEventListener(DEMO_RESET_EVENT, onReset);
+    window.addEventListener(DEMO_UPDATED_EVENT, onUpdate);
     return () => {
       window.clearTimeout(id);
       window.removeEventListener(DEMO_RESET_EVENT, onReset);
+      window.removeEventListener(DEMO_UPDATED_EVENT, onUpdate);
     };
   }, [load]);
 
@@ -517,7 +525,7 @@ export default function DocumentsPage() {
                       }
                       className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-2.5 text-sm outline-none"
                     >
-                      {AGILE_DEPARTMENTS.map((f) => (
+                      {departments.map((f) => (
                         <option key={f} value={f}>
                           {f}
                         </option>
@@ -634,7 +642,7 @@ export default function DocumentsPage() {
           >
             All ({docs.length})
           </button>
-          {AGILE_DEPARTMENTS.map((f) => {
+          {departments.map((f) => {
             const on = selectedFolders.includes(f);
             return (
               <button
@@ -651,6 +659,13 @@ export default function DocumentsPage() {
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent(OPEN_WORKSPACE_SETTINGS_EVENT))}
+            className="bd-chip border border-dashed border-[var(--border-strong)] px-3 py-1.5 text-[11px] text-[var(--muted)] hover:text-[var(--ink)]"
+          >
+            Manage departments
+          </button>
         </div>
 
         <div className="relative w-full sm:w-60">
@@ -763,7 +778,7 @@ export default function DocumentsPage() {
               onChange={(e) => setForm({ ...form, folder: e.target.value as DocFolder })}
               className="w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--panel)] px-3 py-2.5 text-sm outline-none"
             >
-              {AGILE_DEPARTMENTS.map((f) => (
+              {departments.map((f) => (
                 <option key={f} value={f}>
                   {f}
                 </option>

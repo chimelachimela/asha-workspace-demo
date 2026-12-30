@@ -1,11 +1,11 @@
 import type { OrgConnector, TechStackPreset } from "./types";
 
 export const STACK_LABELS: Record<TechStackPreset, string> = {
+  generic: "Auto / Any Stack",
   nextjs: "Next.js",
   "react-vite": "React / Vite",
   "node-express": "Node / Express",
   "python-fastapi": "Python / FastAPI",
-  generic: "Generic cURL",
 };
 
 function buildSnippet(stack: TechStackPreset): string {
@@ -100,9 +100,14 @@ async def push_workspace(kind: str, payload: dict):
 \`\`\``;
 
     default:
-      return `### Generic HTTP / cURL
+      return `### Auto-Detect Your Stack (Works With Any Codebase)
 
-Use any language or cron job to push JSON payloads to the 4 endpoints below with \`x-workspace-key\` and \`x-workspace-org\` headers.`;
+Inspect this repository's existing language, framework, and HTTP client (Next.js, React/Vite, Node/Express, Python/FastAPI, Go, Rails, Laravel, Flutter, or custom backend). Then wire up the 4 endpoints below using **server-side environment variables only** (never expose \`WORKSPACE_INGEST_KEY\` in browser/client bundles):
+
+1. Locate where page/screen transitions happen and send rolled-up events to \`POST /api/v1/ingest/events\` (or push periodic KPI snapshots to \`POST /api/v1/ingest/metrics\`).
+2. Locate your support / contact / bug-report form handler and forward submissions to \`POST /api/v1/ingest/tickets\`.
+3. Locate your Stripe, Paystack, Flutterwave, or billing webhook handler and mirror confirmed charges to \`POST /api/v1/ingest/payments\`.
+4. Run the verification \`curl\` ping below to confirm \`{"ok":true}\` before finishing.`;
   }
 }
 
